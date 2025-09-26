@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState } from 'react';
+import { formatDistanceToNow } from 'date-fns';
+
+import type { WaitTimeSnapshot } from '../../../lib/operationsStore';
+
+interface WaitTimeManagerProps {
+  waitTime: WaitTimeSnapshot | null;
+  onSave: (minutes: number) => Promise<void>;
+}
+
+export function WaitTimeManager({ waitTime, onSave }: WaitTimeManagerProps) {
+  const [minutes, setMinutes] = useState<number>(waitTime?.averageMinutes ?? 0);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const timeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof waitTime?.averageMinutes === 'number') {
+      setMinutes(waitTime.averageMinutes);
+    }
+  }, [waitTime?.averageMinutes]);
+
+  useEffect(() => () => {
+    if (timeoutRef.current) {
+      window.clearTimeout(timeoutRef.current);
+    }
+  }, []);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave(minutes);
+      setSaved(true);
+      if (timeoutRef.current) {
+        window.clearTimeout(timeoutRef.current);
+      }
+      timeoutRef.current = window.setTimeout(() => {
+        setSaved(false);
+        timeoutRef.current = null;
+      }, 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update wait time');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const lastUpdatedLabel = waitTime?.updatedAt
+    ? formatDistanceToNow(new Date(waitTime.updatedAt), { addSuffix: true })
+    : 'never';
+
+  return (
+    <form className="form-inline" onSubmit={handleSubmit} aria-label="Update wait time estimate">
+      <label className="form-field form-field--inline">
+        <span>Average wait (minutes)</span>
+        <input
+          type="number"
+          min={0}
+          max={240}
+          value={minutes}
+          onChange={(event) => setMinutes(Number(event.target.value))}
+        />
+      </label>
+      <button type="submit" className="button button--secondary" disabled={saving}>
+        {saving ? 'Saving…' : 'Save estimate'}
+      </button>
+      <div className="form-hint" role="status">
+        Updated {lastUpdatedLabel}
+        {saved ? ' • Saved' : ''}
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}

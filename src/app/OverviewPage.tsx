@@ -1,0 +1,87 @@
+import { format } from 'date-fns';
+
+import { Card } from '../components/Card';
+import { useOperationsController } from '../features/operations/useOperationsController';
+import { OperationsSummary } from '../features/appointments/components/OperationsSummary';
+
+export function OverviewPage() {
+  const { appointments, walkIns, waitTime, loading, error, load } = useOperationsController();
+
+  const upcomingAppointments = appointments
+    .filter((appointment) => new Date(appointment.startTime).getTime() >= Date.now())
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .slice(0, 3);
+
+  const waitingWalkIns = walkIns
+    .filter((ticket) => ticket.status === 'WAITING')
+    .sort((a, b) => {
+      if (a.priority === 'URGENT' && b.priority !== 'URGENT') {
+        return -1;
+      }
+      if (a.priority !== 'URGENT' && b.priority === 'URGENT') {
+        return 1;
+      }
+      return new Date(a.issuedAt).getTime() - new Date(b.issuedAt).getTime();
+    })
+    .slice(0, 3);
+
+  return (
+    <div className="page">
+      <OperationsSummary appointments={appointments} walkIns={walkIns} waitTime={waitTime} />
+      <div className="layout-grid">
+        <Card title="Next up" subtitle="Top upcoming appointments">
+          {loading && <p className="copy">Loading appointments…</p>}
+          {error && !loading && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          {!loading && upcomingAppointments.length === 0 ? (
+            <p className="empty-state">No upcoming appointments on the books.</p>
+          ) : (
+            <ol className="timeline">
+              {upcomingAppointments.map((appointment) => (
+                <li key={appointment.id}>
+                  <p className="timeline__title">{appointment.patientName}</p>
+                  <p className="timeline__meta">
+                    {format(new Date(appointment.startTime), 'h:mm a')} with {appointment.provider}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+        <Card title="Walk-in spotlight" subtitle="Highest priority patients waiting">
+          {!loading && waitingWalkIns.length === 0 ? (
+            <p className="empty-state">No one waiting right now.</p>
+          ) : (
+            <ol className="timeline">
+              {waitingWalkIns.map((ticket) => (
+                <li key={ticket.id}>
+                  <p className="timeline__title">
+                    {ticket.token} — {ticket.patientName}
+                  </p>
+                  <p className="timeline__meta">
+                    {ticket.priority === 'URGENT' ? 'Urgent' : 'Standard'} • {ticket.reason}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      </div>
+      <Card title="Daily focus" subtitle="Operational checklist">
+        <ul className="list">
+          <li>Confirm wait time estimate with clinical lead every two hours.</li>
+          <li>Promote walk-ins to appointments if delay exceeds 45 minutes.</li>
+          <li>Capture visit outcomes before closing to retain accurate analytics.</li>
+        </ul>
+        <button type="button" className="button button--ghost" onClick={() => load()}>
+          Refresh metrics
+        </button>
+      </Card>
+    </div>
+  );
+}
+
+export default OverviewPage;
