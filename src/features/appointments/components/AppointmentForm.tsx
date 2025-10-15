@@ -8,9 +8,9 @@ interface AppointmentFormProps {
 }
 
 interface AppointmentFormState {
-  patientName: string;
-  provider: string;
-  reason: string;
+  patientId: string;
+  providerId: string;
+  reasonCode: string;
   startTime: string;
   durationMinutes: number;
   contactInfo: string;
@@ -18,9 +18,9 @@ interface AppointmentFormState {
 }
 
 const emptyForm: AppointmentFormState = {
-  patientName: '',
-  provider: '',
-  reason: '',
+  patientId: '',
+  providerId: '',
+  reasonCode: '',
   startTime: '',
   durationMinutes: 30,
   contactInfo: '',
@@ -38,11 +38,6 @@ export function AppointmentForm({ onCreate }: AppointmentFormProps) {
     setError(null);
     setConfirmation(null);
 
-    if (!form.patientName.trim() || !form.provider.trim() || !form.reason.trim()) {
-      setError('Patient, provider, and reason are required.');
-      return;
-    }
-
     if (!form.startTime) {
       setError('Choose a start date and time.');
       return;
@@ -55,16 +50,21 @@ export function AppointmentForm({ onCreate }: AppointmentFormProps) {
       return;
     }
 
+    if (form.durationMinutes < 5) {
+      setError('Duration must be at least 5 minutes.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onCreate({
-        patientName: form.patientName,
-        provider: form.provider,
-        reason: form.reason,
         startTime: startDate.toISOString(),
-        durationMinutes: form.durationMinutes,
-        contactInfo: form.contactInfo || undefined,
-        notes: form.notes || undefined,
+        durationMinutes: form.durationMinutes || undefined,
+        patientId: form.patientId.trim() || undefined,
+        providerId: form.providerId.trim() ? form.providerId.trim() : null,
+        reasonCode: form.reasonCode.trim() || null,
+        contactInfo: form.contactInfo.trim() || null,
+        notes: form.notes.trim() || undefined,
       });
 
       setForm({ ...emptyForm, durationMinutes: form.durationMinutes });
@@ -80,33 +80,33 @@ export function AppointmentForm({ onCreate }: AppointmentFormProps) {
     <form className="form" onSubmit={handleSubmit} noValidate>
       <div className="form-grid">
         <label className="form-field">
-          <span>Patient</span>
+          <span>Patient ID <small>(optional)</small></span>
           <input
             type="text"
-            name="patientName"
-            value={form.patientName}
-            onChange={(event) => setForm((prev) => ({ ...prev, patientName: event.target.value }))}
-            required
+            name="patientId"
+            value={form.patientId}
+            onChange={(event) => setForm((prev) => ({ ...prev, patientId: event.target.value }))}
+            placeholder="Defaults to signed-in user"
           />
         </label>
         <label className="form-field">
-          <span>Provider</span>
+          <span>Provider ID <small>(optional)</small></span>
           <input
             type="text"
-            name="provider"
-            value={form.provider}
-            onChange={(event) => setForm((prev) => ({ ...prev, provider: event.target.value }))}
-            required
+            name="providerId"
+            value={form.providerId}
+            onChange={(event) => setForm((prev) => ({ ...prev, providerId: event.target.value }))}
+            placeholder="Leave blank if unassigned"
           />
         </label>
         <label className="form-field">
-          <span>Visit reason</span>
+          <span>Reason code <small>(optional)</small></span>
           <input
             type="text"
-            name="reason"
-            value={form.reason}
-            onChange={(event) => setForm((prev) => ({ ...prev, reason: event.target.value }))}
-            required
+            name="reasonCode"
+            value={form.reasonCode}
+            onChange={(event) => setForm((prev) => ({ ...prev, reasonCode: event.target.value }))}
+            placeholder="E.g. WELL_VISIT"
           />
         </label>
         <label className="form-field">
@@ -134,7 +134,7 @@ export function AppointmentForm({ onCreate }: AppointmentFormProps) {
           />
         </label>
         <label className="form-field">
-          <span>Contact info</span>
+          <span>Contact info <small>(optional)</small></span>
           <input
             type="text"
             name="contactInfo"
@@ -145,7 +145,7 @@ export function AppointmentForm({ onCreate }: AppointmentFormProps) {
         </label>
       </div>
       <label className="form-field">
-        <span>Notes</span>
+        <span>Notes <small>(optional)</small></span>
         <textarea
           name="notes"
           value={form.notes}

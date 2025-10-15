@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import {
-  DEFAULT_CLINIC_ID,
   type Appointment,
   type WalkInTicket,
   useOperationsStore,
   selectAppointments,
+  selectClinics,
+  selectClinicsLoaded,
+  selectClinicId,
   selectError,
   selectLoading,
   selectWaitTime,
@@ -14,10 +16,13 @@ import {
 } from '../../lib/operationsStore';
 import type { AppointmentStatus, CreateAppointmentPayload, WalkInPriority } from './api';
 
-export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
+export function useOperationsController() {
   const { status: authStatus } = useAuth();
   const hasHydrated = useRef(false);
 
+  const clinics = useOperationsStore(selectClinics);
+  const clinicsLoaded = useOperationsStore(selectClinicsLoaded);
+  const selectedClinicId = useOperationsStore(selectClinicId);
   const appointments = useOperationsStore(selectAppointments);
   const walkIns = useOperationsStore(selectWalkIns);
   const waitTime = useOperationsStore(selectWaitTime);
@@ -25,6 +30,7 @@ export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
   const error = useOperationsStore(selectError);
 
   const loadAll = useOperationsStore((state) => state.loadAll);
+  const loadClinics = useOperationsStore((state) => state.loadClinics);
   const createAppointment = useOperationsStore((state) => state.createAppointment);
   const updateAppointmentStatus = useOperationsStore((state) => state.updateAppointmentStatus);
   const updateAppointmentDetails = useOperationsStore((state) => state.updateAppointmentDetails);
@@ -36,34 +42,63 @@ export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
   const setClinicId = useOperationsStore((state) => state.setClinicId);
 
   useEffect(() => {
-    setClinicId(clinicId);
-  }, [clinicId, setClinicId]);
+    if (authStatus !== 'authenticated' || clinicsLoaded) {
+      return;
+    }
+
+    loadClinics().catch(() => {
+      // error state handled inside store
+    });
+  }, [authStatus, clinicsLoaded, loadClinics]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !clinicsLoaded || hasHydrated.current) {
+      return;
+    }
+
+    loadAll(selectedClinicId)
+      .then(() => {
+        hasHydrated.current = true;
+      })
+      .catch(() => {
+        // error state handled in store
+      });
+  }, [authStatus, clinicsLoaded, loadAll, selectedClinicId]);
 
   const load = useCallback(async () => {
     if (authStatus !== 'authenticated') {
       throw new Error('User session missing. Please sign in again.');
     }
-    await loadAll(clinicId);
+    await loadAll(selectedClinicId);
     hasHydrated.current = true;
-  }, [clinicId, loadAll, authStatus]);
+  }, [authStatus, loadAll, selectedClinicId]);
 
-  useEffect(() => {
-    if (authStatus !== 'authenticated' || hasHydrated.current) {
-      return;
-    }
-    load().catch(() => {
-      // error state handled in store
-    });
-  }, [authStatus, load]);
+  const switchClinic = useCallback(
+    async (nextClinicId: string) => {
+      if (authStatus !== 'authenticated') {
+        throw new Error('User session missing. Please sign in again.');
+      }
+      const previousClinicId = selectedClinicId;
+      setClinicId(nextClinicId);
+      try {
+        await loadAll(nextClinicId);
+        hasHydrated.current = true;
+      } catch (error) {
+        setClinicId(previousClinicId);
+        throw error;
+      }
+    },
+    [authStatus, loadAll, selectedClinicId, setClinicId],
+  );
 
   const scheduleAppointment = useCallback(
     async (payload: CreateAppointmentPayload) => {
       if (authStatus !== 'authenticated') {
         throw new Error('User session missing. Please sign in again.');
       }
-      return createAppointment(payload, clinicId);
+      return createAppointment(payload, selectedClinicId);
     },
-    [clinicId, createAppointment, authStatus],
+    [selectedClinicId, createAppointment, authStatus],
   );
 
   const changeAppointmentStatus = useCallback(
@@ -91,9 +126,9 @@ export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
       if (authStatus !== 'authenticated') {
         throw new Error('User session missing. Please sign in again.');
       }
-      await updateClinicWaitTime(averageMinutes, clinicId);
+      await updateClinicWaitTime(averageMinutes, selectedClinicId);
     },
-    [clinicId, authStatus, updateClinicWaitTime],
+    [selectedClinicId, authStatus, updateClinicWaitTime],
   );
 
   const createWalkIn = useCallback(
@@ -107,9 +142,9 @@ export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
       if (authStatus !== 'authenticated') {
         throw new Error('User session missing. Please sign in again.');
       }
-      return issueWalkIn(payload, clinicId);
+      return issueWalkIn(payload, selectedClinicId);
     },
-    [clinicId, issueWalkIn, authStatus],
+    [selectedClinicId, issueWalkIn, authStatus],
   );
 
   const modifyWalkIn = useCallback(
@@ -139,10 +174,13 @@ export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
     if (authStatus !== 'authenticated') {
       throw new Error('User session missing. Please sign in again.');
     }
-    return callNextWalkIn(clinicId);
-  }, [callNextWalkIn, clinicId, authStatus]);
+    return callNextWalkIn(selectedClinicId);
+  }, [callNextWalkIn, selectedClinicId, authStatus]);
 
   return {
+    clinics,
+    clinicId: selectedClinicId,
+    clinicsLoaded,
     appointments,
     walkIns,
     waitTime,
@@ -150,6 +188,7 @@ export function useOperationsController(clinicId: string = DEFAULT_CLINIC_ID) {
     error,
     hydrated: hasHydrated.current,
     load,
+    switchClinic,
     scheduleAppointment,
     changeAppointmentDetails,
     changeAppointmentStatus,

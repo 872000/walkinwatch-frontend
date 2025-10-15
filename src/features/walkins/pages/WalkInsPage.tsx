@@ -1,4 +1,5 @@
 import { Card } from '../../../components/Card';
+import { ClinicSelector } from '../../../components/ClinicSelector';
 import { useOperationsController } from '../../operations/useOperationsController';
 import { WalkInControls } from '../components/WalkInControls';
 import { WalkInForm } from '../components/WalkInForm';
@@ -6,6 +7,9 @@ import { WalkInQueue } from '../components/WalkInQueue';
 
 export function WalkInsPage() {
   const {
+    clinics,
+    clinicId,
+    clinicsLoaded,
     walkIns,
     createWalkIn,
     modifyWalkIn,
@@ -13,6 +17,7 @@ export function WalkInsPage() {
     callNext,
     loading,
     error,
+    switchClinic,
   } = useOperationsController();
 
   const waitingTickets = walkIns.filter((ticket) => ticket.status === 'WAITING');
@@ -20,6 +25,13 @@ export function WalkInsPage() {
 
   return (
     <div className="page">
+      <ClinicSelector
+        clinics={clinics}
+        selectedClinicId={clinicId}
+        onSelect={async (nextClinicId) => switchClinic(nextClinicId)}
+        loading={!clinicsLoaded}
+        disabled={loading}
+      />
       <Card title="Queue controls" subtitle="Prioritize urgent patients while keeping flow steady">
         <WalkInControls
           waitingCount={waitingTickets.length}

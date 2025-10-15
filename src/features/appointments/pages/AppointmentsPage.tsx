@@ -4,9 +4,13 @@ import { AppointmentForm } from '../components/AppointmentForm';
 import { OperationsSummary } from '../components/OperationsSummary';
 import { WaitTimeManager } from '../components/WaitTimeManager';
 import { Card } from '../../../components/Card';
+import { ClinicSelector } from '../../../components/ClinicSelector';
 
 export function AppointmentsPage() {
   const {
+    clinics,
+    clinicId,
+    clinicsLoaded,
     appointments,
     walkIns,
     waitTime,
@@ -15,10 +19,18 @@ export function AppointmentsPage() {
     scheduleAppointment,
     changeAppointmentStatus,
     saveWaitTime,
+    switchClinic,
   } = useOperationsController();
 
   return (
     <div className="page">
+      <ClinicSelector
+        clinics={clinics}
+        selectedClinicId={clinicId}
+        onSelect={async (nextClinicId) => switchClinic(nextClinicId)}
+        loading={!clinicsLoaded}
+        disabled={loading}
+      />
       <OperationsSummary appointments={appointments} walkIns={walkIns} waitTime={waitTime} />
       <div className="layout-grid">
         <Card title="Schedule appointment" subtitle="Track upcoming visits with accurate context">

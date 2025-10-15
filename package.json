@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "typecheck": "tsc --noEmit --project tsconfig.app.json && tsc --noEmit --project tsconfig.node.json",
     "lint": "eslint .",
+    "test": "echo \"No tests available for walkinwatch-web\"",
     "preview": "vite preview"
   },
   "dependencies": {

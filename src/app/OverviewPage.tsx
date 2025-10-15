@@ -1,11 +1,23 @@
 import { format } from 'date-fns';
 
 import { Card } from '../components/Card';
+import { ClinicSelector } from '../components/ClinicSelector';
 import { useOperationsController } from '../features/operations/useOperationsController';
 import { OperationsSummary } from '../features/appointments/components/OperationsSummary';
 
 export function OverviewPage() {
-  const { appointments, walkIns, waitTime, loading, error, load } = useOperationsController();
+  const {
+    clinics,
+    clinicId,
+    clinicsLoaded,
+    appointments,
+    walkIns,
+    waitTime,
+    loading,
+    error,
+    load,
+    switchClinic,
+  } = useOperationsController();
 
   const upcomingAppointments = appointments
     .filter((appointment) => new Date(appointment.startTime).getTime() >= Date.now())
@@ -27,6 +39,13 @@ export function OverviewPage() {
 
   return (
     <div className="page">
+      <ClinicSelector
+        clinics={clinics}
+        selectedClinicId={clinicId}
+        onSelect={async (nextClinicId) => switchClinic(nextClinicId)}
+        loading={!clinicsLoaded}
+        disabled={loading}
+      />
       <OperationsSummary appointments={appointments} walkIns={walkIns} waitTime={waitTime} />
       <div className="layout-grid">
         <Card title="Next up" subtitle="Top upcoming appointments">
@@ -42,9 +61,12 @@ export function OverviewPage() {
             <ol className="timeline">
               {upcomingAppointments.map((appointment) => (
                 <li key={appointment.id}>
-                  <p className="timeline__title">{appointment.patientName}</p>
+                  <p className="timeline__title">
+                    {appointment.patientName ?? appointment.createdBy}
+                  </p>
                   <p className="timeline__meta">
-                    {format(new Date(appointment.startTime), 'h:mm a')} with {appointment.provider}
+                    {format(new Date(appointment.startTime), 'h:mm a')} with{' '}
+                    {appointment.providerName ?? appointment.providerId ?? 'Unassigned'}
                   </p>
                 </li>
               ))}

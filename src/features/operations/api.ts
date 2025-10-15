@@ -1,7 +1,7 @@
 import type {
   AppointmentApiModel,
-  AppointmentDTO,
   AppointmentStatus,
+  ClinicApiModel,
   SuccessResponse,
   WalkInApiModel,
   WalkInPriority,
@@ -18,6 +18,7 @@ export type {
   WalkInPriority,
   WalkInStatus,
   AppointmentApiModel,
+  ClinicApiModel,
   WalkInApiModel,
   WaitTimeApiModel,
 };
@@ -32,11 +33,20 @@ export const fetchAppointments = (clinicId: string) =>
     query: { clinicId },
   }).then((response) => response.data);
 
-export type CreateAppointmentPayload =
-  Pick<AppointmentDTO, 'patientName' | 'provider' | 'reason' | 'contactInfo' | 'notes'> & {
-    startTime: string;
-    durationMinutes: number;
-  };
+export const fetchClinics = () =>
+  apiRequest<ApiSuccess<ClinicApiModel[]>>(base, '/clinics', {
+    method: 'GET',
+  }).then((response) => response.data);
+
+export type CreateAppointmentPayload = {
+  startTime: string;
+  durationMinutes?: number;
+  patientId?: string;
+  providerId?: string | null;
+  reasonCode?: string | null;
+  contactInfo?: string | null;
+  notes?: string | null;
+};
 
 export const createAppointment = (
   clinicId: string,

@@ -36,15 +36,16 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
     status: AppointmentStatus,
   ): Promise<void> => {
     setPending((prev) => ({ ...prev, [appointment.id]: true }));
-    setAnnouncement({
-      message: `Updating status for ${appointment.patientName}…`,
-      tone: 'info',
-    });
-
-    try {
-      await onStatusChange(appointment.id, status);
+      const displayName = appointment.patientName ?? appointment.patientId ?? appointment.createdBy;
       setAnnouncement({
-        message: `Status updated to ${statusLabel(status)} for ${appointment.patientName}.`,
+        message: `Updating status for ${displayName}…`,
+        tone: 'info',
+      });
+
+      try {
+        await onStatusChange(appointment.id, status);
+        setAnnouncement({
+        message: `Status updated to ${statusLabel(status)} for ${displayName}.`,
         tone: 'success',
       });
     } catch (error) {
@@ -101,17 +102,21 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
             return (
               <tr key={appointment.id}>
                 <td data-heading="Patient">
-                  <div className="table-primary">{appointment.patientName}</div>
+                  <div className="table-primary">
+                    {appointment.patientName ?? appointment.patientId ?? appointment.createdBy}
+                  </div>
                   {appointment.notes && <p className="table-secondary">{appointment.notes}</p>}
                 </td>
-                <td data-heading="Provider">{appointment.provider}</td>
-                <td data-heading="Reason">{appointment.reason}</td>
+                <td data-heading="Provider">
+                  {appointment.providerName ?? appointment.providerId ?? 'Unassigned'}
+                </td>
+                <td data-heading="Reason">{appointment.reasonCode ?? '—'}</td>
                 <td data-heading="Start">
                   {format(new Date(appointment.startTime), 'MMM d, h:mm a')}
                 </td>
                 <td data-heading="Status">
                   <label className="sr-only" htmlFor={`status-${appointment.id}`}>
-                    Update status for {appointment.patientName}
+                    Update status for {appointment.patientName ?? appointment.createdBy}
                   </label>
                   <select
                     id={`status-${appointment.id}`}

@@ -12,6 +12,7 @@ import {
   createWalkIn as createWalkInRequest,
   deleteWalkIn,
   fetchAppointments,
+  fetchClinics,
   fetchWaitTime,
   fetchWalkIns,
   updateAppointment as updateAppointmentRequest,
@@ -22,6 +23,7 @@ import {
 import type {
   AppointmentApiModel,
   AppointmentStatus,
+  ClinicApiModel,
   CreateAppointmentPayload,
   WalkInApiModel,
   WalkInPriority,
@@ -34,17 +36,22 @@ type NullableDate = string | null;
 export interface Appointment {
   id: string;
   clinicId: string;
-  patientName: string;
-  provider: string;
-  reason: string;
+  createdBy: string;
+  patientId?: string | null;
   startTime: string;
   durationMinutes: number;
   status: AppointmentStatus;
-  contactInfo?: string;
-  notes?: string;
   waitTime?: number;
+  providerId?: string | null;
+  providerName?: string | null;
+  patientName?: string | null;
+  reasonCode?: string | null;
+  notes?: string | null;
+  contactInfo?: string | null;
   checkInTime?: NullableDate;
   serviceStartTime?: NullableDate;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WalkInTicket {
@@ -69,14 +76,32 @@ export interface WaitTimeSnapshot {
   updatedAt: string;
 }
 
+export interface Clinic {
+  id: string;
+  code: string;
+  name: string;
+  timezone: string;
+  phoneNumber?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  province?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
+  isActive: boolean;
+}
+
 interface OperationsState {
   clinicId: string;
+  clinics: Clinic[];
+  clinicsLoaded: boolean;
   appointments: Appointment[];
   walkIns: WalkInTicket[];
   waitTime: WaitTimeSnapshot | null;
   loading: boolean;
   error: string | null;
   setClinicId: (clinicId: string) => void;
+  loadClinics: () => Promise<string | null>;
   reset: () => void;
   loadAll: (clinicId?: string) => Promise<void>;
   createAppointment: (
@@ -108,12 +133,26 @@ interface OperationsState {
 }
 
 const toAppointment = (apiModel: AppointmentApiModel): Appointment => ({
-  ...apiModel,
+  id: apiModel.id,
+  clinicId: apiModel.clinicId,
+  createdBy: apiModel.createdBy,
+  patientId: apiModel.patientId ?? null,
   startTime: new Date(apiModel.startTime).toISOString(),
+  durationMinutes: apiModel.durationMinutes,
+  status: apiModel.status,
+  waitTime: apiModel.waitTime ?? undefined,
+  providerId: apiModel.providerId ?? null,
+  providerName: apiModel.providerName ?? null,
+  patientName: apiModel.patientName ?? null,
+  reasonCode: apiModel.reasonCode ?? null,
+  notes: apiModel.notes ?? null,
+  contactInfo: apiModel.contactInfo ?? null,
   checkInTime: apiModel.checkInTime ? new Date(apiModel.checkInTime).toISOString() : null,
   serviceStartTime: apiModel.serviceStartTime
     ? new Date(apiModel.serviceStartTime).toISOString()
     : null,
+  createdAt: new Date(apiModel.createdAt).toISOString(),
+  updatedAt: new Date(apiModel.updatedAt).toISOString(),
 });
 
 const sortAppointments = (appointments: Appointment[]) =>
@@ -138,18 +177,24 @@ const toWaitTime = (apiModel: WaitTimeApiModel | null): WaitTimeSnapshot | null 
   };
 };
 
+const toClinic = (apiModel: ClinicApiModel): Clinic => ({
+  id: apiModel.id,
+  code: apiModel.code,
+  name: apiModel.name,
+  timezone: apiModel.timezone,
+  phoneNumber: apiModel.phoneNumber ?? null,
+  addressLine1: apiModel.addressLine1 ?? null,
+  addressLine2: apiModel.addressLine2 ?? null,
+  city: apiModel.city ?? null,
+  province: apiModel.province ?? null,
+  postalCode: apiModel.postalCode ?? null,
+  country: apiModel.country ?? null,
+  isActive: apiModel.isActive,
+});
+
 const toAppointmentUpdatePayload = (updates: Partial<Appointment>): Partial<AppointmentApiModel> => {
   const payload: Partial<AppointmentApiModel> = {};
 
-  if (updates.patientName !== undefined) {
-    payload.patientName = updates.patientName;
-  }
-  if (updates.provider !== undefined) {
-    payload.provider = updates.provider;
-  }
-  if (updates.reason !== undefined) {
-    payload.reason = updates.reason;
-  }
   if (updates.startTime !== undefined) {
     payload.startTime = updates.startTime;
   }
@@ -159,11 +204,14 @@ const toAppointmentUpdatePayload = (updates: Partial<Appointment>): Partial<Appo
   if (updates.status !== undefined) {
     payload.status = updates.status;
   }
+  if (updates.patientId !== undefined) {
+    payload.patientId = updates.patientId ?? null;
+  }
   if (updates.contactInfo !== undefined) {
-    payload.contactInfo = updates.contactInfo;
+    payload.contactInfo = updates.contactInfo ?? null;
   }
   if (updates.notes !== undefined) {
-    payload.notes = updates.notes;
+    payload.notes = updates.notes ?? null;
   }
   if (updates.waitTime !== undefined) {
     payload.waitTime = updates.waitTime;
@@ -174,6 +222,19 @@ const toAppointmentUpdatePayload = (updates: Partial<Appointment>): Partial<Appo
   if (updates.serviceStartTime !== undefined) {
     payload.serviceStartTime = updates.serviceStartTime ?? undefined;
   }
+  if (updates.providerId !== undefined) {
+    payload.providerId = updates.providerId ?? null;
+  }
+  if (updates.providerName !== undefined) {
+    payload.providerName = updates.providerName ?? null;
+  }
+  if (updates.patientName !== undefined) {
+    payload.patientName =
+      updates.patientName === null ? undefined : updates.patientName;
+  }
+  if (updates.reasonCode !== undefined) {
+    payload.reasonCode = updates.reasonCode ?? null;
+  }
   if (updates.clinicId !== undefined) {
     payload.clinicId = updates.clinicId;
   }
@@ -183,12 +244,37 @@ const toAppointmentUpdatePayload = (updates: Partial<Appointment>): Partial<Appo
 
 export const useOperationsStore = create<OperationsState>((set, get) => ({
   clinicId: DEFAULT_CLINIC_ID,
+  clinics: [],
+  clinicsLoaded: false,
   appointments: [],
   walkIns: [],
   waitTime: null,
   loading: false,
   error: null,
   setClinicId: (clinicId) => set({ clinicId }),
+  loadClinics: async () => {
+    try {
+      const clinics = await fetchClinics();
+      const normalized = clinics.map(toClinic).filter((clinic) => clinic.isActive);
+      let nextClinicId = get().clinicId;
+      if (!normalized.some((clinic) => clinic.id === nextClinicId)) {
+        nextClinicId = normalized[0]?.id ?? DEFAULT_CLINIC_ID;
+      }
+
+      set({
+        clinics: normalized,
+        clinicsLoaded: true,
+        clinicId: nextClinicId,
+        error: null,
+      });
+
+      return normalized.length > 0 ? nextClinicId : null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to load clinics';
+      set({ error: message, clinicsLoaded: true });
+      throw error;
+    }
+  },
   reset: () => set({ appointments: [], walkIns: [], waitTime: null, loading: false, error: null }),
   loadAll: async (clinicId) => {
     const targetClinic = clinicId ?? get().clinicId;
@@ -287,3 +373,6 @@ export const selectWalkIns = (state: OperationsState) => state.walkIns;
 export const selectWaitTime = (state: OperationsState) => state.waitTime;
 export const selectLoading = (state: OperationsState) => state.loading;
 export const selectError = (state: OperationsState) => state.error;
+export const selectClinics = (state: OperationsState) => state.clinics;
+export const selectClinicId = (state: OperationsState) => state.clinicId;
+export const selectClinicsLoaded = (state: OperationsState) => state.clinicsLoaded;
