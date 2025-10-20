@@ -20,6 +20,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout shared package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --depth=1 https://x-access-token:${GH_TOKEN}@github.com/Walk-In-Watch/walkinwatch-common.git ../walkinwatch-common
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -33,6 +39,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
+            ../walkinwatch-common/pnpm-lock.yaml
+
+      - name: Install shared dependencies
+        working-directory: ../walkinwatch-common
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        working-directory: ../walkinwatch-common
+        run: pnpm run build
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
