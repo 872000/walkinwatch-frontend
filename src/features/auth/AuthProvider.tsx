@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { fetchCurrentUser, login as loginRequest, logout as logoutRequest } from './api';
+import {
+  fetchCurrentUser,
+  login as loginRequest,
+  logout as logoutRequest,
+  refreshSession as refreshSessionRequest,
+} from './api';
 import { AuthContext } from './context';
 import { useOperationsStore } from '../../lib/operationsStore';
 import type {
@@ -66,15 +71,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) {
           return;
         }
+        const apiError = err as ApiError;
+        if (apiError?.status === 401) {
+          try {
+            await refreshSessionRequest();
+            const profile = await fetchCurrentUser({ signal: controller.signal });
+            setUser(profile);
+            setStatus('authenticated');
+            setError(null);
+            return;
+          } catch {
+            if (controller.signal.aborted) {
+              return;
+            }
+            resetOperationsStore();
+            setUser(null);
+            setStatus('unauthenticated');
+            setError(null);
+            return;
+          }
+        }
+
         resetOperationsStore();
         setUser(null);
-        if ((err as ApiError)?.status === 401) {
-          setStatus('unauthenticated');
-          setError(null);
-        } else {
-          setStatus('error');
-          setError(err instanceof Error ? err.message : 'Unable to verify session');
-        }
+        setStatus('error');
+        setError(err instanceof Error ? err.message : 'Unable to verify session');
       } finally {
         initializing.current = false;
       }
