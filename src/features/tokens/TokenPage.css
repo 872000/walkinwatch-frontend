@@ -1,0 +1,197 @@
+/* .token-page {
+  padding: 2rem;
+  max-width: 600px;
+  margin: 0 auto;
+  font-family: system-ui, sans-serif;
+}
+
+.title {
+  font-size: 1.8rem;
+  font-weight: bold;
+  margin-bottom: 1.5rem;
+}
+
+.label {
+  display: block;
+  margin-top: 1rem;
+  margin-bottom: 0.3rem;
+  font-weight: 500;
+}
+
+.input {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.button {
+  margin-top: 1.5rem;
+  padding: 0.6rem 1.2rem;
+  background-color: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s ease-in-out;
+}
+
+.button:hover {
+  background-color: #1e40af;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ✅ Animation for success section */
+/* .token-success {
+  margin-top: 2rem;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  padding: 1rem;
+  border-radius: 8px;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.token-success.fade-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.token-heading {
+  font-weight: 600;
+  color: #065f46;
+}
+
+.token-number {
+  margin-top: 0.5rem;
+  color: #047857;
+  font-size: 1.1rem;
+} */ */
+
+
+
+/* ======== GLOBAL ======== */
+body {
+  background: linear-gradient(135deg, #fafafa 0%, #f6f6f8 40%, #eceff1 100%);
+  font-family: "Inter", system-ui, sans-serif;
+  color: #111827;
+  min-height: 100vh;
+  animation: fadeInBody 0.8s ease forwards;
+  opacity: 0;
+}
+@keyframes fadeInBody { to { opacity: 1; } }
+
+/* ======== CONTAINER ======== */
+.token-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 2rem;
+}
+.token-container {
+  position: relative;
+  background: rgba(255,255,255,0.95);
+  backdrop-filter: blur(18px);
+  border-radius: 1.8rem;
+  padding: 2.5rem;
+  width: 100%;
+  max-width: 850px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+  border: 1px solid #f3f4f6;
+  transition: transform .3s ease, box-shadow .3s ease;
+}
+.token-container:hover { transform: translateY(-2px); box-shadow: 0 12px 35px rgba(0,0,0,0.08); }
+/* gradient bar */
+.token-container::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:6px;
+  border-top-left-radius:1.8rem;border-top-right-radius:1.8rem;
+  background:linear-gradient(90deg,#a855f7,#ec4899,#6366f1);
+}
+
+/* ======== TITLE ======== */
+.title { font-size:2.3rem;font-weight:800;text-align:center;color:#111827;margin-bottom:2rem;letter-spacing:-.02em; }
+
+/* ======== FORM ======== */
+.form-section { margin-bottom:2rem; }
+.label { display:block;margin-top:1rem;margin-bottom:.4rem;font-weight:500;color:#374151; }
+.input {
+  width:100%;padding:.75rem 1rem;border:1px solid #d1d5db;border-radius:10px;
+  background:#f9fafb;transition:all .2s ease;
+}
+.input:focus { outline:none;border-color:#6366f1;box-shadow:0 0 0 3px rgba(99,102,241,.2); }
+
+/* ======== BUTTON ======== */
+.button{
+  margin-top:1.4rem;width:100%;padding:.9rem 1.5rem;
+  background:linear-gradient(90deg,#6366f1,#8b5cf6,#ec4899);color:#fff;border:none;border-radius:12px;
+  font-weight:600;letter-spacing:.01em;cursor:pointer;transition:all .25s ease;position:relative;overflow:hidden;
+}
+.button:hover{ transform:scale(1.02); box-shadow:0 6px 15px rgba(99,102,241,.3); }
+.button:disabled{ opacity:.6; cursor:not-allowed; }
+/* shimmer */
+.button::after{
+  content:"";position:absolute;top:0;left:-75%;width:50%;height:100%;
+  background:linear-gradient(120deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.5) 50%,rgba(255,255,255,0) 100%);
+  animation:shimmer 3s infinite;
+}
+@keyframes shimmer{ 100%{ left:125%; } }
+
+/* ======== SUCCESS ======== */
+.token-success{
+  margin-top:1.5rem;background:linear-gradient(90deg,#d1fae5,#a7f3d0);
+  border:1px solid #6ee7b7;padding:1.2rem;border-radius:12px;
+  box-shadow:0 4px 10px rgba(0,0,0,.05);animation:fade-in .6s ease, pulseSuccess 2s infinite ease-in-out;
+}
+.fade-in{ opacity:1; transform:translateY(0); }
+.token-heading{ font-weight:700;color:#065f46; }
+.token-number{ margin-top:.5rem;color:#047857;font-size:1.1rem; }
+@keyframes pulseSuccess{ 0%,100%{transform:scale(1)} 50%{transform:scale(1.01)} }
+
+/* ======== ERROR ======== */
+.error{ color:#dc2626;margin-top:1rem;font-weight:500; }
+
+/* ======== DIVIDER ======== */
+.divider{ height:2px;background:linear-gradient(90deg,#8b5cf6,#ec4899,#6366f1);margin:2rem 0;border-radius:1px; }
+
+/* ======== TABLE ======== */
+.queue-section{ margin-top:1rem; }
+.subheading{ font-weight:700;margin-bottom:1rem;color:#111827;font-size:1.3rem; }
+.token-table{
+  width:100%;border-collapse:collapse;margin-top:.5rem;background:#fff;border-radius:12px;overflow:hidden;
+}
+.token-table th,.token-table td{
+  border-bottom:1px solid #e5e7eb;padding:.9rem 1rem;text-align:left;font-size:.95rem;
+}
+.token-table th{ background:#f3f4f6;font-weight:600;color:#374151; }
+.token-table tr:hover{ background:linear-gradient(90deg,#f9fafb,#f3f4f6);box-shadow:inset 0 0 8px rgba(0,0,0,.05);transition:all .2s ease; }
+.token-table td:first-child{ border-top-left-radius:10px;border-bottom-left-radius:10px; }
+.token-table td:last-child{ border-top-right-radius:10px;border-bottom-right-radius:10px; }
+
+/* ======== BADGES ======== */
+.badge{ display:inline-block;padding:.3rem .6rem;border-radius:999px;font-size:.8rem;font-weight:700;letter-spacing:.02em; }
+.badge-waiting{ background:#f3f4f6;color:#374151;border:1px solid #e5e7eb; }
+.badge-served{ background:#d1fae5;color:#065f46;border:1px solid #6ee7b7; }
+.badge-cancelled{ background:#fee2e2;color:#991b1b;border:1px solid #fecaca; }
+
+/* ======== ACTION BUTTONS ======== */
+.action-btn{
+  margin-right:.5rem;padding:.45rem .9rem;border-radius:8px;border:none;cursor:pointer;color:#fff;font-weight:500;
+  transition:background .2s ease, transform .15s ease;
+}
+.action-btn:hover{ transform:scale(1.05); }
+.action-btn.serve{ background:#10b981; }
+.action-btn.serve:hover{ background:#059669; }
+.action-btn.cancel{ background:#ef4444; }
+.action-btn.cancel:hover{ background:#dc2626; }
+
+.empty-text{ color:#6b7280;font-style:italic;text-align:center;margin-top:1rem; }
+
+/* ======== ANIMATIONS ======== */
+@keyframes fade-in{ from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+.animate-fade-in{ animation:fade-in .6s ease-out forwards; }
