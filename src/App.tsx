@@ -7,10 +7,12 @@ import LoginPage from './features/auth/pages/LoginPage';
 import { OverviewPage } from './app/OverviewPage';
 import AppointmentsPage from './features/appointments/pages/AppointmentsPage';
 import WalkInsPage from './features/walkins/pages/WalkInsPage';
+import { ClinicWebsocketBridge } from './features/operations/ClinicWebsocketBridge';
 
 function ConsoleLayout() {
   return (
     <Layout>
+      <ClinicWebsocketBridge />
       <Outlet />
     </Layout>
   );
