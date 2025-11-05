@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ClinicAvailabilitySlot, ClinicRealtimeListing } from '@walkinwatch/common/types';
 
 import * as commonConstants from '@walkinwatch/common/constants';
 
@@ -32,6 +33,70 @@ import type {
 } from '../features/operations/api';
 
 type NullableDate = string | null;
+
+const formatWaitTimeLabel = (minutes?: number | null): string | undefined => {
+  if (typeof minutes !== 'number' || Number.isNaN(minutes)) {
+    return undefined;
+  }
+  const normalized = Math.max(0, Math.round(minutes));
+  return `${normalized} min`;
+};
+
+const sanitizeServices = (services?: string[] | null): string[] | undefined => {
+  if (!Array.isArray(services)) {
+    return undefined;
+  }
+
+  const normalized = services
+    .map((service) => (typeof service === 'string' ? service.trim() : ''))
+    .filter((service) => service.length > 0);
+
+  return normalized.length > 0 ? normalized : [];
+};
+
+const normalizeTimeSlots = (
+  slots?: ClinicAvailabilitySlot[] | null,
+): ClinicAvailabilitySlot[] | undefined => {
+  if (!Array.isArray(slots)) {
+    return undefined;
+  }
+
+  const normalized = slots.filter(
+    (slot) => slot && typeof slot.date === 'string' && typeof slot.time === 'string',
+  );
+
+  return normalized.length > 0 ? normalized : [];
+};
+
+const buildFormattedAddress = (clinic: ClinicApiModel): string | undefined => {
+  const segments: string[] = [];
+  const push = (value?: string | null) => {
+    if (value && value.trim().length > 0) {
+      segments.push(value.trim());
+    }
+  };
+
+  push(clinic.addressLine1);
+  push(clinic.addressLine2);
+
+  const cityProvince = [clinic.city, clinic.province]
+    .map((value) => (typeof value === 'string' ? value.trim() : ''))
+    .filter((value) => value.length > 0)
+    .join(', ');
+  if (cityProvince) {
+    segments.push(cityProvince);
+  }
+
+  const postalCountry = [clinic.postalCode, clinic.country]
+    .map((value) => (typeof value === 'string' ? value.trim() : ''))
+    .filter((value) => value.length > 0)
+    .join(' ');
+  if (postalCountry) {
+    segments.push(postalCountry);
+  }
+
+  return segments.length > 0 ? segments.join(', ') : undefined;
+};
 
 export interface Appointment {
   id: string;
@@ -78,9 +143,9 @@ export interface WaitTimeSnapshot {
 
 export interface Clinic {
   id: string;
-  code: string;
+  code?: string;
   name: string;
-  timezone: string;
+  timezone?: string;
   phoneNumber?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;
@@ -88,7 +153,18 @@ export interface Clinic {
   province?: string | null;
   postalCode?: string | null;
   country?: string | null;
-  isActive: boolean;
+  formattedAddress?: string;
+  isActive?: boolean;
+  waitTime?: string;
+  distance?: string;
+  rating?: number;
+  numberOfRatings?: number;
+  imageURL?: string | null;
+  isOpen?: boolean;
+  services?: string[];
+  coordinate?: ClinicRealtimeListing['coordinate'];
+  availableTimeSlots?: ClinicAvailabilitySlot[];
+  bookingHorizonDays?: number | null;
 }
 
 interface OperationsState {
@@ -102,6 +178,7 @@ interface OperationsState {
   error: string | null;
   setClinicId: (clinicId: string) => void;
   loadClinics: () => Promise<string | null>;
+  applyClinicRealtimeSnapshot: (clinics: ClinicRealtimeListing[]) => void;
   reset: () => void;
   loadAll: (clinicId?: string) => Promise<void>;
   createAppointment: (
@@ -177,20 +254,38 @@ const toWaitTime = (apiModel: WaitTimeApiModel | null): WaitTimeSnapshot | null 
   };
 };
 
-const toClinic = (apiModel: ClinicApiModel): Clinic => ({
-  id: apiModel.id,
-  code: apiModel.code,
-  name: apiModel.name,
-  timezone: apiModel.timezone,
-  phoneNumber: apiModel.phoneNumber ?? null,
-  addressLine1: apiModel.addressLine1 ?? null,
-  addressLine2: apiModel.addressLine2 ?? null,
-  city: apiModel.city ?? null,
-  province: apiModel.province ?? null,
-  postalCode: apiModel.postalCode ?? null,
-  country: apiModel.country ?? null,
-  isActive: apiModel.isActive,
-});
+const toClinic = (apiModel: ClinicApiModel): Clinic => {
+  const metadata = apiModel.metadata ?? undefined;
+
+  return {
+    id: apiModel.id,
+    code: apiModel.code,
+    name: apiModel.name,
+    timezone: apiModel.timezone,
+    phoneNumber: apiModel.phoneNumber ?? null,
+    addressLine1: apiModel.addressLine1 ?? null,
+    addressLine2: apiModel.addressLine2 ?? null,
+    city: apiModel.city ?? null,
+    province: apiModel.province ?? null,
+    postalCode: apiModel.postalCode ?? null,
+    country: apiModel.country ?? null,
+    formattedAddress: buildFormattedAddress(apiModel),
+    isActive: apiModel.isActive,
+    waitTime: formatWaitTimeLabel(metadata?.waitTimeMinutes ?? undefined),
+    rating: typeof metadata?.rating === 'number' ? metadata.rating : undefined,
+    numberOfRatings: typeof metadata?.numberOfRatings === 'number'
+      ? metadata.numberOfRatings
+      : undefined,
+    imageURL: metadata?.imageUrl ?? undefined,
+    isOpen: metadata?.isOpen ?? undefined,
+    services: sanitizeServices(metadata?.services),
+    coordinate: metadata?.location ?? undefined,
+    availableTimeSlots: normalizeTimeSlots(metadata?.availableTimeSlots),
+    bookingHorizonDays: typeof metadata?.bookingHorizonDays === 'number'
+      ? metadata.bookingHorizonDays
+      : undefined,
+  };
+};
 
 const toAppointmentUpdatePayload = (updates: Partial<Appointment>): Partial<AppointmentApiModel> => {
   const payload: Partial<AppointmentApiModel> = {};
@@ -255,27 +350,137 @@ export const useOperationsStore = create<OperationsState>((set, get) => ({
   loadClinics: async () => {
     try {
       const clinics = await fetchClinics();
-      const normalized = clinics.map(toClinic).filter((clinic) => clinic.isActive);
+      const existingMap = new Map(get().clinics.map((clinic) => [clinic.id, clinic]));
+      const normalized = clinics
+        .map(toClinic)
+        .filter((clinic) => clinic.isActive !== false);
+      const merged = normalized.map((clinic) => {
+        const existing = existingMap.get(clinic.id);
+        if (!existing) {
+          return clinic;
+        }
+
+        const mergedClinic: Clinic = {
+          ...existing,
+          ...clinic,
+        };
+
+        if (typeof existing.waitTime === 'string') {
+          mergedClinic.waitTime = existing.waitTime;
+        }
+        if (typeof existing.distance === 'string') {
+          mergedClinic.distance = existing.distance;
+        }
+        if (typeof existing.rating === 'number') {
+          mergedClinic.rating = existing.rating;
+        }
+        if (typeof existing.numberOfRatings === 'number') {
+          mergedClinic.numberOfRatings = existing.numberOfRatings;
+        }
+        if (existing.imageURL !== undefined) {
+          mergedClinic.imageURL = existing.imageURL;
+        }
+        if (typeof existing.isOpen === 'boolean') {
+          mergedClinic.isOpen = existing.isOpen;
+        }
+        if (Array.isArray(existing.services)) {
+          mergedClinic.services = existing.services;
+        }
+        if (existing.coordinate) {
+          mergedClinic.coordinate = existing.coordinate;
+        }
+        if (Array.isArray(existing.availableTimeSlots)) {
+          mergedClinic.availableTimeSlots = existing.availableTimeSlots;
+        }
+        if (existing.bookingHorizonDays !== undefined) {
+          mergedClinic.bookingHorizonDays = existing.bookingHorizonDays;
+        }
+
+        return mergedClinic;
+      });
+
       let nextClinicId = get().clinicId;
-      if (!normalized.some((clinic) => clinic.id === nextClinicId)) {
-        nextClinicId = normalized[0]?.id ?? DEFAULT_CLINIC_ID;
+      if (!merged.some((clinic) => clinic.id === nextClinicId)) {
+        nextClinicId = merged[0]?.id ?? DEFAULT_CLINIC_ID;
       }
 
       set({
-        clinics: normalized,
+        clinics: merged,
         clinicsLoaded: true,
         clinicId: nextClinicId,
         error: null,
       });
 
-      return normalized.length > 0 ? nextClinicId : null;
+      return merged.length > 0 ? nextClinicId : null;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to load clinics';
       set({ error: message, clinicsLoaded: true });
       throw error;
     }
   },
-  reset: () => set({ appointments: [], walkIns: [], waitTime: null, loading: false, error: null }),
+  applyClinicRealtimeSnapshot: (snapshot) => {
+    set((state) => {
+      if (!Array.isArray(snapshot)) {
+        return {};
+      }
+
+      if (snapshot.length === 0) {
+        return {
+          clinics: [],
+          clinicId: DEFAULT_CLINIC_ID,
+          clinicsLoaded: true,
+        };
+      }
+
+      const existingMap = new Map(state.clinics.map((clinic) => [clinic.id, clinic]));
+
+      const merged = snapshot.map((incoming) => {
+        const existing = existingMap.get(incoming.id);
+
+        const mergedClinic: Clinic = {
+          ...existing,
+          id: incoming.id,
+          name: incoming.name,
+          timezone: incoming.timezone ?? existing?.timezone,
+          phoneNumber: incoming.phoneNumber ?? existing?.phoneNumber ?? null,
+          formattedAddress: incoming.address ?? existing?.formattedAddress,
+          waitTime: incoming.waitTime,
+          distance: incoming.distance,
+          rating: incoming.rating,
+          numberOfRatings: incoming.numberOfRatings,
+          imageURL: incoming.imageURL,
+          isOpen: incoming.isOpen,
+          services: incoming.services,
+          coordinate: incoming.coordinate,
+          availableTimeSlots: incoming.availableTimeSlots,
+          bookingHorizonDays: incoming.bookingHorizonDays,
+        };
+
+        mergedClinic.isActive = existing?.isActive ?? true;
+
+        return mergedClinic;
+      });
+
+      const filtered = merged.filter((clinic) => clinic.isActive !== false);
+      const currentClinicId = state.clinicId;
+      const hasSelected = filtered.some((clinic) => clinic.id === currentClinicId);
+      const fallbackClinicId = filtered[0]?.id ?? DEFAULT_CLINIC_ID;
+
+      return {
+        clinics: filtered,
+        clinicId: hasSelected ? currentClinicId : fallbackClinicId,
+        clinicsLoaded: true,
+      };
+    });
+  },
+  reset: () =>
+    set({
+      appointments: [],
+      walkIns: [],
+      waitTime: null,
+      loading: false,
+      error: null,
+    }),
   loadAll: async (clinicId) => {
     const targetClinic = clinicId ?? get().clinicId;
     set({ loading: true, error: null, clinicId: targetClinic });
