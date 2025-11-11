@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
+
+
 import { useAuth } from '../auth/hooks/useAuth';
 import {
   type Appointment,
@@ -15,6 +17,10 @@ import {
   selectWalkIns,
 } from '../../lib/operationsStore';
 import type { AppointmentStatus, CreateAppointmentPayload, WalkInPriority } from './api';
+
+import { apiRequest } from '../../lib/httpClient';
+const BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080';
+
 
 export function useOperationsController() {
   const { status: authStatus } = useAuth();

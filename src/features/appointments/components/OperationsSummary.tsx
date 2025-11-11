@@ -33,7 +33,7 @@ export function OperationsSummary({ appointments, walkIns, waitTime }: Operation
 
   const now = new Date();
   const longestWait = waitingWalkIns.reduce((max, ticket) => {
-    const issued = new Date(ticket.issuedAt);
+    const issued = new Date(ticket.createdAt);
     return Math.max(max, differenceInMinutes(now, issued));
   }, 0);
 

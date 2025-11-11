@@ -33,7 +33,9 @@ export function OverviewPage() {
       if (a.priority !== 'URGENT' && b.priority === 'URGENT') {
         return 1;
       }
-      return new Date(a.issuedAt).getTime() - new Date(b.issuedAt).getTime();
+      // return new Date(a.issuedAt).getTime() - new Date(b.issuedAt).getTime();
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+
     })
     .slice(0, 3);
 

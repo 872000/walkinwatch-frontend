@@ -476,16 +476,238 @@
 // export default WalkInForm;
 
 
+//4th version :
+
+
+// import { useState } from "react";
+
+// export type WalkInCreatePayload = {
+//   patientName: string;
+//   reason?: string;
+//   priority: "STANDARD" | "URGENT";
+//   contact?: string;
+//   notes?: string;
+//   token?: string;
+// };
+
+// interface WalkInFormProps {
+//   onCreate: (payload: WalkInCreatePayload) => Promise<string>;
+// }
+
+// export function WalkInForm({ onCreate }: WalkInFormProps) {
+//   const [patient, setPatient] = useState("");
+//   const [reason, setReason] = useState("");
+//   const [priority, setPriority] = useState<"STANDARD" | "URGENT">("STANDARD");
+//   const [contact, setContact] = useState("");
+//   const [notes, setNotes] = useState("");
+//   const [token, setToken] = useState<string | null>(null);
+//   const [error, setError] = useState<string | null>(null);
+//   const [loading, setLoading] = useState(false);
+//   const [showValidation, setShowValidation] = useState(false); // ✅ added validation flag
+
+//   const handleSubmit = async (e: React.FormEvent) => {
+//     e.preventDefault();
+//     setError(null);
+//     setLoading(true);
+
+//     // ✅ Validation: ensure required fields are filled
+//     if (!patient.trim() || !reason.trim()) {
+//       setShowValidation(true);
+//       setLoading(false);
+//       return;
+//     }
+
+//     setShowValidation(false);
+
+//     try {
+//       const payload: WalkInCreatePayload = {
+//         patientName: patient.trim(),
+//         reason: reason.trim(),
+//         priority,
+//         contact: contact.trim() || undefined,
+//         notes: notes.trim() || undefined,
+//       };
+
+//       const issuedToken = await onCreate(payload);
+//       setToken(issuedToken || `W-${Math.floor(Math.random() * 900 + 100)}`);
+//       setPatient("");
+//       setReason("");
+//       setContact("");
+//       setNotes("");
+//       setPriority("STANDARD");
+//     } catch (err) {
+//       console.error("Error issuing walk-in token:", err);
+//       setError("Unable to issue token. Please try again.");
+//     } finally {
+//       setLoading(false);
+//     }
+//   };
+
+//   return (
+//     <form className="form" onSubmit={handleSubmit} noValidate>
+//       <style>{`
+//         .form {
+//           display: flex;
+//           flex-direction: column;
+//           gap: 1rem;
+//         }
+//         .form-grid {
+//           display: grid;
+//           grid-template-columns: 1fr 1fr;
+//           gap: 1rem 1rem;
+//         }
+//         label span {
+//           display: block;
+//           font-weight: 600;
+//           color: #4b5563;
+//           margin-bottom: 4px;
+//         }
+//         input, select, textarea {
+//           width: 100%;
+//           padding: 10px 12px;
+//           font-size: 15px;
+//           border-radius: 8px;
+//           border: 1px solid #d1d5db;
+//           background-color: #f9fafb;
+//           outline: none;
+//           transition: border 0.2s ease;
+//         }
+//         input:focus, select:focus, textarea:focus {
+//           border-color: #a855f7;
+//           background-color: #ffffff;
+//         }
+//         textarea {
+//           resize: vertical;
+//           min-height: 60px;
+//         }
+//         .form-error {
+//           color: #dc2626;
+//           font-weight: 500;
+//           margin-top: -4px;
+//         }
+//         .form-success {
+//           color: #047857;
+//           font-weight: 500;
+//           margin-top: -4px;
+//         }
+//         .validation-text {
+//           color: #b45309;
+//           font-size: 13px;
+//           margin-top: 4px;
+//           font-weight: 500;
+//         }
+//         button {
+//           background: linear-gradient(90deg, #6366f1, #ec4899);
+//           color: #fff;
+//           border: none;
+//           border-radius: 10px;
+//           font-size: 16px;
+//           font-weight: 600;
+//           padding: 12px;
+//           cursor: pointer;
+//           transition: opacity 0.2s ease;
+//           width: 100%;
+//         }
+//         button:hover {
+//           opacity: 0.9;
+//         }
+//         button:disabled {
+//           opacity: 0.6;
+//           cursor: not-allowed;
+//         }
+//       `}</style>
+
+//       <div className="form-grid">
+//         {/* Patient Field */}
+//         <label>
+//           <span>Patient</span>
+//           <input
+//             type="text"
+//             value={patient}
+//             onChange={(e) => setPatient(e.target.value)}
+//             required
+//           />
+//           {showValidation && !patient.trim() && (
+//             <div className="validation-text">Please fill out this first</div>
+//           )}
+//         </label>
+
+//         {/* Reason Field */}
+//         <label>
+//           <span>Reason</span>
+//           <input
+//             type="text"
+//             value={reason}
+//             onChange={(e) => setReason(e.target.value)}
+//           />
+//           {showValidation && !reason.trim() && (
+//             <div className="validation-text">Please fill out this first</div>
+//           )}
+//         </label>
+
+//         {/* Priority Field */}
+//         <label>
+//           <span>Priority</span>
+//           <select
+//             value={priority}
+//             onChange={(e) =>
+//               setPriority(e.target.value as "STANDARD" | "URGENT")
+//             }
+//           >
+//             <option value="STANDARD">Standard</option>
+//             <option value="URGENT">Urgent</option>
+//           </select>
+//         </label>
+
+//         {/* Contact Field */}
+//         <label>
+//           <span>Contact</span>
+//           <input
+//             type="text"
+//             placeholder="Optional"
+//             value={contact}
+//             onChange={(e) => setContact(e.target.value)}
+//           />
+//         </label>
+//       </div>
+
+//       {/* Notes Field */}
+//       <label>
+//         <span>Notes</span>
+//         <textarea
+//           value={notes}
+//           onChange={(e) => setNotes(e.target.value)}
+//           rows={2}
+//         />
+//       </label>
+
+//       {error && <p className="form-error">{error}</p>}
+//       {token && !error && (
+//         <p className="form-success">
+//           Token <strong>{token}</strong> issued.
+//         </p>
+//       )}
+
+//       <button type="submit" disabled={loading}>
+//         {loading ? "Issuing..." : "Issue walk-in token"}
+//       </button>
+//     </form>
+//   );
+// }
+
+// export default WalkInForm;
+
+
+//5th version :
 
 import { useState } from "react";
 
 export type WalkInCreatePayload = {
   patientName: string;
   reason?: string;
-  priority: "STANDARD" | "URGENT";
+  priority?: "STANDARD" | "URGENT";
   contact?: string;
   notes?: string;
-  token?: string;
 };
 
 interface WalkInFormProps {
@@ -501,40 +723,33 @@ export function WalkInForm({ onCreate }: WalkInFormProps) {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [showValidation, setShowValidation] = useState(false); // ✅ added validation flag
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setLoading(true);
-
-    // ✅ Validation: ensure required fields are filled
     if (!patient.trim() || !reason.trim()) {
-      setShowValidation(true);
-      setLoading(false);
+      setError("Patient and reason are required.");
       return;
     }
 
-    setShowValidation(false);
-
+    setError(null);
+    setLoading(true);
     try {
-      const payload: WalkInCreatePayload = {
+      const payload = {
         patientName: patient.trim(),
         reason: reason.trim(),
         priority,
         contact: contact.trim() || undefined,
         notes: notes.trim() || undefined,
       };
-
       const issuedToken = await onCreate(payload);
-      setToken(issuedToken || `W-${Math.floor(Math.random() * 900 + 100)}`);
+      setToken(issuedToken);
       setPatient("");
       setReason("");
       setContact("");
       setNotes("");
       setPriority("STANDARD");
     } catch (err) {
-      console.error("Error issuing walk-in token:", err);
+      console.error(err);
       setError("Unable to issue token. Please try again.");
     } finally {
       setLoading(false);
@@ -543,150 +758,38 @@ export function WalkInForm({ onCreate }: WalkInFormProps) {
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
-      <style>{`
-        .form {
-          display: flex;
-          flex-direction: column;
-          gap: 1rem;
-        }
-        .form-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 1rem 1rem;
-        }
-        label span {
-          display: block;
-          font-weight: 600;
-          color: #4b5563;
-          margin-bottom: 4px;
-        }
-        input, select, textarea {
-          width: 100%;
-          padding: 10px 12px;
-          font-size: 15px;
-          border-radius: 8px;
-          border: 1px solid #d1d5db;
-          background-color: #f9fafb;
-          outline: none;
-          transition: border 0.2s ease;
-        }
-        input:focus, select:focus, textarea:focus {
-          border-color: #a855f7;
-          background-color: #ffffff;
-        }
-        textarea {
-          resize: vertical;
-          min-height: 60px;
-        }
-        .form-error {
-          color: #dc2626;
-          font-weight: 500;
-          margin-top: -4px;
-        }
-        .form-success {
-          color: #047857;
-          font-weight: 500;
-          margin-top: -4px;
-        }
-        .validation-text {
-          color: #b45309;
-          font-size: 13px;
-          margin-top: 4px;
-          font-weight: 500;
-        }
-        button {
-          background: linear-gradient(90deg, #6366f1, #ec4899);
-          color: #fff;
-          border: none;
-          border-radius: 10px;
-          font-size: 16px;
-          font-weight: 600;
-          padding: 12px;
-          cursor: pointer;
-          transition: opacity 0.2s ease;
-          width: 100%;
-        }
-        button:hover {
-          opacity: 0.9;
-        }
-        button:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
-      `}</style>
-
       <div className="form-grid">
-        {/* Patient Field */}
         <label>
           <span>Patient</span>
-          <input
-            type="text"
-            value={patient}
-            onChange={(e) => setPatient(e.target.value)}
-            required
-          />
-          {showValidation && !patient.trim() && (
-            <div className="validation-text">Please fill out this first</div>
-          )}
+          <input type="text" value={patient} onChange={(e) => setPatient(e.target.value)} required />
         </label>
-
-        {/* Reason Field */}
         <label>
           <span>Reason</span>
-          <input
-            type="text"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          {showValidation && !reason.trim() && (
-            <div className="validation-text">Please fill out this first</div>
-          )}
+          <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} required />
         </label>
-
-        {/* Priority Field */}
         <label>
           <span>Priority</span>
-          <select
-            value={priority}
-            onChange={(e) =>
-              setPriority(e.target.value as "STANDARD" | "URGENT")
-            }
-          >
+          <select value={priority} onChange={(e) => setPriority(e.target.value as "STANDARD" | "URGENT")}>
             <option value="STANDARD">Standard</option>
             <option value="URGENT">Urgent</option>
           </select>
         </label>
-
-        {/* Contact Field */}
         <label>
           <span>Contact</span>
-          <input
-            type="text"
-            placeholder="Optional"
-            value={contact}
-            onChange={(e) => setContact(e.target.value)}
-          />
+          <input type="text" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Optional" />
         </label>
       </div>
-
-      {/* Notes Field */}
       <label>
         <span>Notes</span>
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={2}
-        />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </label>
-
       {error && <p className="form-error">{error}</p>}
       {token && !error && (
         <p className="form-success">
           Token <strong>{token}</strong> issued.
         </p>
       )}
-
-      <button type="submit" disabled={loading}>
+      <button type="submit" className="button button--primary" disabled={loading}>
         {loading ? "Issuing..." : "Issue walk-in token"}
       </button>
     </form>
