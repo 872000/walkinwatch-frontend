@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { calculateUnifiedAverageWaitMinutes } from '../operations/calculateUnifiedWaitTime';
 
+import type { AppointmentStatus, CreateAppointmentPayload, WalkInPriority } from './api';
 
-
+import { apiRequest } from '../../lib/httpClient';
 import { useAuth } from '../auth/hooks/useAuth';
 import {
   type Appointment,
@@ -16,9 +18,7 @@ import {
   selectWaitTime,
   selectWalkIns,
 } from '../../lib/operationsStore';
-import type { AppointmentStatus, CreateAppointmentPayload, WalkInPriority } from './api';
 
-import { apiRequest } from '../../lib/httpClient';
 const BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080';
 
 
@@ -127,7 +127,7 @@ export function useOperationsController() {
     [authStatus, updateAppointmentDetails],
   );
 
-  const saveWaitTime = useCallback(
+    const saveWaitTime = useCallback(
     async (averageMinutes: number) => {
       if (authStatus !== 'authenticated') {
         throw new Error('User session missing. Please sign in again.');
@@ -136,6 +136,24 @@ export function useOperationsController() {
     },
     [selectedClinicId, authStatus, updateClinicWaitTime],
   );
+
+  // 🔁 NEW: unified auto-recalc for appointments + walk-ins
+  const recalcWaitTime = useCallback(async () => {
+    if (authStatus !== 'authenticated') {
+      throw new Error('User session missing. Please sign in again.');
+    }
+    if (!selectedClinicId) {
+      throw new Error('No clinic selected.');
+    }
+
+    const avg = calculateUnifiedAverageWaitMinutes(appointments, walkIns);
+
+    await updateClinicWaitTime(avg, selectedClinicId);
+
+    // return so the UI can update its local minutes state
+    return avg;
+  }, [authStatus, selectedClinicId, appointments, walkIns, updateClinicWaitTime]);
+
 
   const createWalkIn = useCallback(
     async (payload: {
@@ -183,7 +201,7 @@ export function useOperationsController() {
     return callNextWalkIn(selectedClinicId);
   }, [callNextWalkIn, selectedClinicId, authStatus]);
 
-  return {
+    return {
     clinics,
     clinicId: selectedClinicId,
     clinicsLoaded,
@@ -203,6 +221,7 @@ export function useOperationsController() {
     modifyWalkIn,
     deleteWalkInTicket,
     callNext,
+    recalcWaitTime,        // 👈 NEW
   };
 }
 

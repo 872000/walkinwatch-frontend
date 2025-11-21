@@ -1,4 +1,7 @@
-import { format } from 'date-fns';
+// remove this:
+// import { format } from 'date-fns';
+
+import { safeFormatTime } from '../lib/safeTime';
 
 import { Card } from '../components/Card';
 import { ClinicSelector } from '../components/ClinicSelector';
@@ -62,15 +65,15 @@ export function OverviewPage() {
           ) : (
             <ol className="timeline">
               {upcomingAppointments.map((appointment) => (
-                <li key={appointment.id}>
-                  <p className="timeline__title">
-                    {appointment.patientName ?? appointment.createdBy}
-                  </p>
-                  <p className="timeline__meta">
-                    {format(new Date(appointment.startTime), 'h:mm a')} with{' '}
-                    {appointment.providerName ?? appointment.providerId ?? 'Unassigned'}
-                  </p>
-                </li>
+                    <li key={appointment.id}>
+                      <p className="timeline__title">
+                        {appointment.patientName ?? appointment.createdBy}
+                      </p>
+                      <p className="timeline__meta">
+                        {safeFormatTime(appointment.startTime, 'h:mm a')} with{' '}
+                        {appointment.providerName ?? appointment.providerId ?? 'Unassigned'}
+                      </p>
+                    </li>
               ))}
             </ol>
           )}

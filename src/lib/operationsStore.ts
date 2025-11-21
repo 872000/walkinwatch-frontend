@@ -520,6 +520,10 @@ export interface WalkInTicket {
   status: WalkInStatus;
   token?: string;
   tokenNumber?: string | number;
+
+   // 👇 NEW: link to clinic time slot (e.g. "2025-01-15T09:30")
+  slotId?: string | null;
+
   contactInfo?: string;
   notes?: string;
   createdAt: string; // ✅ replaces issuedAt
@@ -649,6 +653,9 @@ const toWalkIn = (apiModel: WalkInApiModel): WalkInTicket => ({
   status: apiModel.status ?? "WAITING",
   token: apiModel.token ?? undefined,
   tokenNumber: apiModel.tokenNumber ?? undefined,
+
+  slotId: apiModel.slotId ?? null,
+
   contactInfo: apiModel.contactInfo ?? undefined,
   notes: apiModel.notes ?? undefined,
   createdAt: apiModel.createdAt
@@ -772,9 +779,11 @@ export const useOperationsStore = create<OperationsState>((set, get) => ({
       const message =
         error instanceof Error ? error.message : "Unable to load clinic data";
       set({ error: message, loading: false });
-      throw error;
+      // 👇 no re-throw – keep the newly selected clinic
+      console.error("Failed to load clinic data", error);
     }
   },
+
 
   createAppointment: async (payload, clinicId) => {
     const targetClinic = clinicId ?? get().clinicId;

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
+import { safeFormatDateTime } from '../../../lib/safeTime';
 import type { Appointment } from '../../../lib/operationsStore';
 import type { AppointmentStatus } from '../../operations/api';
 
@@ -111,9 +112,7 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
                   {appointment.providerName ?? appointment.providerId ?? 'Unassigned'}
                 </td>
                 <td data-heading="Reason">{appointment.reasonCode ?? '—'}</td>
-                <td data-heading="Start">
-                  {format(new Date(appointment.startTime), 'MMM d, h:mm a')}
-                </td>
+                <td>{safeFormatDateTime(appointment.startTime)}</td>
                 <td data-heading="Status">
                   <label className="sr-only" htmlFor={`status-${appointment.id}`}>
                     Update status for {appointment.patientName ?? appointment.createdBy}
