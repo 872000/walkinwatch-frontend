@@ -1166,5 +1166,4 @@ export function WalkInForm({ onCreate, clinicId }: WalkInFormProps) {
     </form>
   );
 }
-
 export default WalkInForm;

@@ -1324,9 +1324,9 @@ import { safeFormatTime } from '../../../lib/safeTime';
 import { useEffect, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import type { WalkInTicket } from "../../../lib/operationsStore";
-import { TokenFlowWebsocketClient } from "../../../lib/websocket_refactor/tokenFlow/TokenFlowWebsocketClient";
+// import { TokenFlowWebsocketClient } from "../../../lib/websocket_refactor/tokenFlow/TokenFlowWebsocketClient";
 
-const socket = new TokenFlowWebsocketClient("ws://localhost:3002/ws");
+// const socket = new TokenFlowWebsocketClient("ws://localhost:3002/ws");
 
 interface WalkInQueueProps {
   tickets: WalkInTicket[];
@@ -1358,22 +1358,22 @@ export function WalkInQueue({
   // ─────────────────────────────────────────
   // SOCKET HANDLING
   // ─────────────────────────────────────────
-  useEffect(() => {
-    socket.connect();
+  // useEffect(() => {
+  //   socket.connect();
 
-    const unsubData = socket.subscribe((msg) => {
-      console.log("TOKEN-FLOW → MESSAGE:", msg);
-    });
+  //   const unsubData = socket.subscribe((msg) => {
+  //     console.log("TOKEN-FLOW → MESSAGE:", msg);
+  //   });
 
-    const unsubStatus = socket.subscribeStatus((status) => {
-      console.log("TOKEN-FLOW → STATUS:", status);
-    });
+  //   const unsubStatus = socket.subscribeStatus((status) => {
+  //     console.log("TOKEN-FLOW → STATUS:", status);
+  //   });
 
-    return () => {
-      unsubData();
-      unsubStatus();
-    };
-  }, []);
+  //   return () => {
+  //     unsubData();
+  //     unsubStatus();
+  //   };
+  // }, []);
 
   // ─────────────────────────────────────────
   // SORTING

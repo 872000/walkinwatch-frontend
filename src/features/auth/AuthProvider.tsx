@@ -168,8 +168,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(profile);
         setStatus('authenticated');
         setError(null);
-      } catch (err) {
+      } catch (err: any) {
+        // if (controller.signal.aborted) return;
         if (controller.signal.aborted) return;
+          if (err?.message === "jwt expired" || err?.response?.status === 401) {
+              setUser(null);
+              setStatus("unauthenticated");
+              localStorage.removeItem("token");
+              return;
+          }
+
         resetOperationsStore();
         setUser(null);
         localStorage.removeItem('token');
