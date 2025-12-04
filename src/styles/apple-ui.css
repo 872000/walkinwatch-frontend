@@ -35,6 +35,12 @@
 
   /* Page background */
   --ww-body-bg: radial-gradient(circle at top, #e5e7eb 0, #f5f7fa 45%, #e5e7eb 100%);
+
+   /* ICON VARIABLES — LIGHT THEME */
+  --sidebar-icon-bg: #f3f4f6;
+  --sidebar-icon-fg: #1f2937;
+  --sidebar-icon-bg-hover: #e5e7eb;
+  --sidebar-icon-fg-hover: #111827;
 }
 
 /* ============================================================
@@ -68,6 +74,11 @@ html[data-theme="dark"] {
 
   /* page bg */
   --ww-body-bg: radial-gradient(circle at top, #111827 0, #020617 55%, #000 100%);
+  /* ICON VARIABLES — DARK THEME */
+  --sidebar-icon-bg: #1f2937;
+  --sidebar-icon-fg: #f9fafb;
+  --sidebar-icon-bg-hover: #374151;
+  --sidebar-icon-fg-hover: #ffffff;
 }
 
 /* ============================================================
@@ -260,14 +271,26 @@ html[data-theme="dark"] .app-sidebar__toggle:hover {
 }
 
 .app-sidebar__item-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--ww-shell-bg);
-  color: var(--ww-shell-text);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+
   display: flex;
   align-items: center;
   justify-content: center;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  background: var(--sidebar-icon-bg);
+  color: var(--sidebar-icon-fg);
+  transition: background 0.25s, color 0.25s;
+}
+
+/* Hover state */
+.app-sidebar__item:hover .app-sidebar__item-icon {
+  background: var(--sidebar-icon-bg-hover);
+  color: var(--sidebar-icon-fg-hover);
 }
 
 .app-sidebar__item:hover {
@@ -788,4 +811,298 @@ html[data-theme="dark"] .menu-separator {
 .actions-premium-menu {
   position: absolute;
   z-index: 99999 !important;  /* highest layer */
+}
+
+
+/* ============================================================
+   MAP – Animated Gradient Glow Frame
+   ============================================================ */
+
+.animated-frame {
+  position: relative;
+}
+
+.animated-frame::before {
+  content: none !important;
+}
+
+@keyframes glow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+
+/* ============================================================
+   MAP – Marker Fade-In Animation
+   ============================================================ */
+
+.marker-fade {
+  animation: fadeIn 0.6s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+
+/* ============================================================
+   CLINICS + MAP SIDE-BY-SIDE LAYOUT
+   ============================================================ */
+/* ============================================================
+   CLINICS + MAP SIDE-BY-SIDE LAYOUT
+   ============================================================ */
+
+.clinics-map-row {
+  grid-template-columns: 340px 1fr;
+  gap: 20px;      /* reduced from 40px */
+  margin-bottom: 20px;  /* reduced */
+}
+
+
+.clinics-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.clinics-right {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.clinics-right .leaflet-container {
+  width: 100% !important;
+  height: 480px !important;
+  border-radius: 20px;
+  box-shadow: var(--ww-shadow-soft);
+}
+
+
+.glassmap {
+  backdrop-filter: blur(35px) saturate(180%);
+  -webkit-backdrop-filter: blur(35px) saturate(180%);
+  background: rgba(255,255,255,0.42);
+  border-radius: 20px;
+  padding: 6px;
+  border: 1px solid rgba(255,255,255,0.32);
+  box-shadow: 0 18px 45px rgba(0,0,0,0.15);
+}
+
+
+html[data-theme="dark"] .glassmap {
+  background: rgba(25,30,45,0.42);
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+
+.fade-scale-in {
+  opacity: 0;
+  transform: scale(0.96);
+  animation: fadeScaleIn 0.6s ease forwards;
+}
+
+@keyframes fadeScaleIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.marker-card {
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(22px);
+  border-radius: 16px;
+  padding: 10px 14px;
+  font-size: 13px;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.18);
+  transition: transform 0.25s ease, opacity 0.2s ease;
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.marker-card.show {
+  opacity: 1;
+  transform: translateY(0px);
+}
+
+html[data-theme="dark"] .marker-card {
+  background: rgba(30,35,50,0.65);
+  color: #fff;
+}
+
+
+.premium-map-wrapper {
+  margin-top: 8px;
+}
+
+.clinics-map-row {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 30px;            /* optional: reduce side gap */
+  align-items: flex-start;
+  margin-bottom: 0px;  /* <-- THIS is what reduces the big space */
+}
+
+
+/* Overlap Queue Controls upward like Google Maps */
+.queue-controls-overlap {
+  margin-top: -50px;   /* pull upwards */
+  position: relative;
+  z-index: 50;
+}
+
+
+.queue-overlap-container {
+  margin-top: 50px !important;
+}
+
+
+.queue-overlap-container .apple-card,
+.queue-overlap-container .Card {
+  border-radius: 22px;
+}
+
+
+.clinics-left .apple-card {
+  margin-top: 10px;
+}
+
+.clinics-left .list li {
+  margin-bottom: 4px;
+}
+
+/* When sidebar is CLOSED */
+.app-sidebar:not(.app-sidebar--open) .app-sidebar__item-label {
+  display: none;              /* Hide text */
+}
+
+.app-sidebar:not(.app-sidebar--open) .app-sidebar__item {
+  justify-content: center;    /* Center the icon */
+  padding: 10px 0;            /* Fix spacing */
+}
+
+.app-sidebar:not(.app-sidebar--open) .app-sidebar__item-icon {
+  margin: 0;                  /* Remove left gap */
+}
+
+
+.app-sidebar__item,
+.app-sidebar__item-label {
+  transition: all 0.25s ease;
+}
+
+.app-sidebar__item.collapsed .app-sidebar__item-label {
+  display: none;
+}
+
+.app-sidebar__item.collapsed {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.time-badge {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-block;
+  min-width: 50px;
+  text-align: center;
+}
+
+/* ETA COLORS */
+.eta-green { background: #d4ffd4; color: #0a7a0a; }
+.eta-yellow { background: #fff6cc; color: #b89100; }
+.eta-red { background: #ffe0e0; color: #b30000; }
+
+/* WAIT COLORS */
+.wait-green { background: #d4eaff; color: #005fa3; }
+.wait-yellow { background: #fff6cc; color: #947c00; }
+.wait-red { background: #ffe0d4; color: #b33600; }
+
+/* --------------------------------------------------
+   Walk-In Controls (Apple style)
+   -------------------------------------------------- */
+
+.walkin-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.walkin-controls__summary .counts {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.walkin-controls__actions {
+  display: flex;
+  justify-content: center;   /* Centers the button */
+  align-items: center;
+}
+
+/* Main Call Next Button */
+.ww-callnext-btn {
+  display: inline-flex;
+  padding: 14px 32px;
+  border-radius: 14px;
+  border: none;
+  color: white;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  background: linear-gradient(90deg, #a38bff, #d98cff, #ffa3c5);
+
+  transition: opacity 0.2s ease, transform 0.15s ease;
+  box-shadow: 0px 6px 16px rgba(0, 0, 0, 0.15);
+}
+
+.ww-callnext-btn:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.ww-callnext-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ww-callnext-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
+/* Purple highlight */
+.clinic-marker-active {
+  box-shadow: 0 0 18px rgba(170, 70, 255, 0.9);
+  border-radius: 50%;
+}
+
+/* Marker bounce animation */
+@keyframes bounce-marker {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-12px); }
+  70% { transform: translateY(0); }
+  85% { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+
+/* Selected clinic banner */
+#selected-clinic-banner {
+  transition: opacity 0.3s ease;
+  opacity: 0;
+  padding: 6px 12px;
+  background: linear-gradient(90deg, #c084fc, #ec4899);
+  border-radius: 8px;
+  color: white;
+  font-weight: 600;
+  margin-bottom: 10px;
 }
