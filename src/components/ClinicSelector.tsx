@@ -3,14 +3,12 @@ import { CLINIC_COORDS, normalizeClinicCode } from "../lib/clinicCoords";
 
 declare global {
   interface Window {
-    __wwMap?: any;
-    __wwMarkers?: Record<string, any>;
-    flyToClinic?: (clinicId: string) => void;
+    __wwMarkers?: Record<string, { _icon?: HTMLElement | null }>;
   }
 }
 
 // ---- Central helper that any page can call ----
-export function flyToClinic(clinicId: string) {
+function flyToClinic(clinicId: string) {
   const normalized = normalizeClinicCode(clinicId);
   if (!normalized) return;
 

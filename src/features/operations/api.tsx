@@ -41,6 +41,8 @@ export interface WalkInApiModelOverride {
   notes?: string | null;
 
   issuedAt?: string;
+
+  reason?: string;
 }
 
 export type {
@@ -160,7 +162,7 @@ export const fetchWaitTime = (clinicId: string) =>
   }).then((response) => response.data);
 
   export function checkInAppointment(base: string, id: string) {
-  return apiRequest<ApiSuccess<any>>(
+  return apiRequest<ApiSuccess<unknown>>(
     base,
     `/appointments/${id}/check-in`,
     {

@@ -40,7 +40,7 @@ export function PatientTrackingPage() {
           setData(res.data);
           setError(null);
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
           setError("We could not find this tracking ID.");
           setData(null);

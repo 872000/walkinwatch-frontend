@@ -61,12 +61,12 @@ function App() {
     }, 60000);
 
     // Patient event listeners
-    function nearFront(e: any) {
+    function nearFront(e: CustomEvent<{ ticketId: string; position: number }>) {
       const { ticketId, position } = e.detail;
       alert(`Patient ${ticketId} is near the front! Position: ${position}`);
     }
 
-    function ready(e: any) {
+    function ready(e: CustomEvent<{ ticketId: string; position: number }>) {
       const { ticketId, position } = e.detail;
       alert(`Patient ${ticketId} is READY! Position: ${position}`);
     }

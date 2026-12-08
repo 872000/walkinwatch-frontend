@@ -1,11 +1,17 @@
 import { WEBSOCKET_EVENT } from "@walkinwatch/common/constants";
 
+// Token / queue-entry payload as sent by the backend token-flow socket.
+export interface TokenFlowToken {
+  id: string;
+  [key: string]: unknown;
+}
+
 export type TokenFlowMessage =
-  | { action: "token_created"; token: any }
-  | { action: "token_updated"; token: any }
+  | { action: "token_created"; token: TokenFlowToken }
+  | { action: "token_updated"; token: TokenFlowToken }
   | { action: "token_deleted"; tokenId: string }
-  | { action: "QUEUE_ENTRY_CREATED"; queueEntry: any }
-  | { action: "QUEUE_ENTRY_UPDATED"; queueEntry: any }
+  | { action: "QUEUE_ENTRY_CREATED"; queueEntry: TokenFlowToken }
+  | { action: "QUEUE_ENTRY_UPDATED"; queueEntry: TokenFlowToken }
   | { action: "QUEUE_ENTRY_DELETED"; queueEntryId: string };
 
 export type TokenFlowStatus = "connected" | "disconnected";
@@ -95,7 +101,7 @@ export class TokenFlowWebsocketClient {
     };
   }
 
-  send(data: any) {
+  send(data: unknown) {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(data));
     } else {
@@ -104,14 +110,14 @@ export class TokenFlowWebsocketClient {
   }
 
   // Legacy WS commands (still supported)
-  createToken(payload: any) {
+  createToken(payload: Record<string, unknown>) {
     this.send({
       event: WEBSOCKET_EVENT.TOKEN_FLOW,
       data: { action: "create_token", ...payload },
     });
   }
 
-  updateToken(payload: any) {
+  updateToken(payload: Record<string, unknown>) {
     this.send({
       event: WEBSOCKET_EVENT.TOKEN_FLOW,
       data: { action: "update_token", ...payload },

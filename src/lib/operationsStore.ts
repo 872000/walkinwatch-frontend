@@ -231,30 +231,30 @@ const toWalkIn = (api: WalkInApiModel): WalkInTicket => ({
   token: api.token,
   tokenNumber: api.tokenNumber,
 
-  reason: (api as any).reason ?? "",
-  contactInfo: (api as any).contactInfo ?? undefined,
-  notes: (api as any).notes ?? undefined,
+  reason: api.reason ?? "",
+  contactInfo: api.contactInfo ?? undefined,
+  notes: api.notes ?? undefined,
 
-  slotId: (api as any).slotId ?? null,
-  sourceType: (api as any).sourceType ?? "WALK_IN",
-  appointmentId: (api as any).appointmentId ?? null,
+  slotId: api.slotId ?? null,
+  sourceType: api.sourceType ?? "WALK_IN",
+  appointmentId: api.appointmentId ?? null,
 
   createdAt: api.createdAt
     ? new Date(api.createdAt).toISOString()
-    : (api as any).issuedAt
-    ? new Date((api as any).issuedAt).toISOString()
+    : api.issuedAt
+    ? new Date(api.issuedAt).toISOString()
     : new Date().toISOString(),
 
   updatedAt: api.updatedAt
     ? new Date(api.updatedAt).toISOString()
     : undefined,
 
-  calledAt: (api as any).calledAt
-    ? new Date((api as any).calledAt).toISOString()
+  calledAt: api.calledAt
+    ? new Date(api.calledAt).toISOString()
     : null,
 
-  completedAt: (api as any).completedAt
-    ? new Date((api as any).completedAt).toISOString()
+  completedAt: api.completedAt
+    ? new Date(api.completedAt).toISOString()
     : null,
 });
 
@@ -308,10 +308,12 @@ const toAppointmentUpdatePayload = (
 // ============================================================================
 
 let ws: WebSocket | null = null;
-let reconnectTimer: any = null;
-let heartbeatTimer: any = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+const heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
-export function connectOperationsRealtime(store: any) {
+export function connectOperationsRealtime(store: {
+  getState: () => OperationsState;
+}) {
   const token = localStorage.getItem("token");
 
   // IMPORTANT: send token via query string
@@ -346,8 +348,8 @@ export function disconnectOperationsRealtime() {
     console.log("[WS] Manual disconnect");
   }
 
-  clearInterval(heartbeatTimer);
-  clearTimeout(reconnectTimer);
+  clearInterval(heartbeatTimer ?? undefined);
+  clearTimeout(reconnectTimer ?? undefined);
 
   if (ws) {
     ws.onopen = null;
@@ -493,7 +495,7 @@ export const useOperationsStore = create<OperationsState>((set, get) => ({
 
             // Remove id from rest explicitly
             const cleanRest = { ...rest };
-            delete (cleanRest as any).id;
+            delete (cleanRest as { id?: string }).id;
 
             return {
               id: id ?? c.code,

@@ -73,9 +73,12 @@ export default function TokenPage() {
         setTokenNumber(newToken.tokenNumber);
         setTokens(prev => [...prev, newToken]);
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Token generation failed:", err);
-      setError(err?.response?.data?.message || "Failed to generate token.");
+      const error = err as {
+        response?: { data?: { message?: string } };
+      };
+      setError(error?.response?.data?.message || "Failed to generate token.");
     } finally {
       setLoading(false);
     }

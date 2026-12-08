@@ -40,7 +40,7 @@ export type WebsocketMessage =
     }
   | {
       event: string;
-      data?: any;
+      data?: unknown;
     };
 
 /**

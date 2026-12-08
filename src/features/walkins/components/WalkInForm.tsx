@@ -9,8 +9,16 @@ export type WalkInCreatePayload = {
   notes?: string;
 };
 
+export interface WalkInTicketResult {
+  token?: string;
+  tokenNumber?: string | number;
+  number?: string | number;
+}
+
 interface WalkInFormProps {
-  onCreate: (payload: WalkInCreatePayload) => Promise<any>;
+  onCreate: (
+    payload: WalkInCreatePayload
+  ) => Promise<WalkInTicketResult | string | number>;
   clinicId: string;
 }
 
@@ -56,7 +64,7 @@ export function WalkInForm({ onCreate, clinicId }: WalkInFormProps) {
       };
 
       // 🔥 FIX: we accept ANY valid ticket object from backend
-      const ticket = await onCreate(payload);
+      const ticket = (await onCreate(payload)) as WalkInTicketResult;
 
       if (!ticket) {
         throw new Error("No ticket returned.");

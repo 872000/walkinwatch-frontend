@@ -34,7 +34,16 @@ const tokenFlowSocket = new TokenFlowWebsocketClient("ws://localhost:3002/ws");
 interface TokenFlowEvent {
   type: "TOKEN_CREATED" | "TOKEN_UPDATED" | "TOKEN_DELETED" | "QUEUE_SNAPSHOT";
   clinicId: string;
-  payload: any;
+  payload: WalkInTicket;
+}
+
+// Raw shape arriving from the token-flow socket before normalization.
+interface RawTokenFlowMessage {
+  type?: TokenFlowEvent["type"];
+  action?: string;
+  clinicId?: string;
+  payload?: WalkInTicket;
+  tokenId?: string;
 }
 
 // ⏰ 10 hours threshold
@@ -129,7 +138,7 @@ if (mapped.length > 0) setClinicId(mapped[0].code);
       window.flyToClinic?.(id);
 
       setError(null);
-    } catch (err) {
+    } catch {
       setError("Failed to load queue data.");
       setWalkIns([]);
     } finally {
@@ -173,7 +182,7 @@ if (mapped.length > 0) setClinicId(mapped[0].code);
   useEffect(() => {
     tokenFlowSocket.connect();
 
-    const unsub = tokenFlowSocket.subscribe((msgRaw: any) => {
+    const unsub = tokenFlowSocket.subscribe((msgRaw: RawTokenFlowMessage) => {
       try {
         const msg: TokenFlowEvent | null = (() => {
           if (msgRaw?.type) return msgRaw as TokenFlowEvent;
@@ -189,7 +198,7 @@ if (mapped.length > 0) setClinicId(mapped[0].code);
                   ? "TOKEN_DELETED"
                   : "QUEUE_SNAPSHOT",
               clinicId: msgRaw.clinicId ?? clinicId,
-              payload: msgRaw.payload ?? { id: msgRaw.tokenId },
+              payload: (msgRaw.payload ?? { id: msgRaw.tokenId }) as WalkInTicket,
             };
           }
           return null;
@@ -294,7 +303,10 @@ if (mapped.length > 0) setClinicId(mapped[0].code);
     return ticket.tokenNumber || ticket.token || "N/A";
   };
 
-  const modifyWalkIn = async (id: string, update: any) => {
+  const modifyWalkIn = async (
+    id: string,
+    update: string | { status?: string; priority?: "STANDARD" | "URGENT" }
+  ) => {
     const res = await axios.patch(`${API_BASE}/walk-ins/${id}`, update);
     const updated = res.data?.data;
 
