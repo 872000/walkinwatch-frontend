@@ -10,7 +10,7 @@ import L from "leaflet";
 import type { LatLngTuple } from "leaflet";
 
 
-import { CLINIC_COORDS, normalizeClinicCode } from "../../../lib/clinicCoords";
+import { normalizeClinicCode } from "../../../lib/clinicCoords";
 
 import "leaflet/dist/leaflet.css";
 
@@ -82,7 +82,7 @@ export default function ClinicsMapSelector({
   const PLACEHOLDER_LOCATION: LatLngTuple = [43.4689, -79.699]; // default center
 
   const selected = selectedClinicId ?? "";
-  const [hover, setHover] = useState<string | null>(null);
+  const [, setHover] = useState<string | null>(null);
 
   const selectedClinic = clinics.find((c) => c.code === selected);
 

@@ -16,17 +16,10 @@ export function AppointmentsPage() {
   waitTime,
   loading,
   error,
-  hydrated,
-  load,
   switchClinic,
   scheduleAppointment,
-  changeAppointmentDetails,
   changeAppointmentStatus,
   saveWaitTime,
-  createWalkIn,
-  modifyWalkIn,
-  deleteWalkInTicket,
-  callNext,
   recalcWaitTime,          
 } = useOperationsController();
 

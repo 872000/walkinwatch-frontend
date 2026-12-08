@@ -31,7 +31,6 @@ interface AppointmentBoardProps {
 
 export function AppointmentBoard({
   appointments,
-  onStatusChange,
 }: AppointmentBoardProps) {
   const operations = useOperationsStore(); // ✅ HOOK INSIDE COMPONENT
 

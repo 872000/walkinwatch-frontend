@@ -4,7 +4,6 @@ import type {
   ClinicAvailabilitySlot,
   ClinicRealtimeListing,
 } from "@walkinwatch/common/types";
-import { toast } from "react-hot-toast";   
 
 
 const { DEFAULT_CLINIC_ID } = commonConstants;
@@ -28,7 +27,6 @@ import {
 import type {
   AppointmentApiModel,
   AppointmentStatus,
-  ClinicApiModel,
   CreateAppointmentPayload,
   WalkInApiModel,
   WalkInPriority,
@@ -271,21 +269,6 @@ const toWaitTime = (
   };
 };
 
-const toClinic = (api: ClinicApiModel): Clinic => ({
-  id: api.id ?? api.code ?? "UNKNOWN",
-  code: api.code,
-  name: api.name,
-  timezone: api.timezone ?? "America/Toronto",
-  phoneNumber: api.phoneNumber ?? null,
-  addressLine1: api.addressLine1 ?? null,
-  addressLine2: api.addressLine2 ?? null,
-  city: api.city ?? null,
-  province: api.province ?? null,
-  postalCode: api.postalCode ?? null,
-  country: api.country ?? null,
-  isActive: api.isActive ?? true,
-});
-
 // ✔️ FIXED: moved above Zustand
 const toAppointmentUpdatePayload = (
   updates: Partial<Appointment>
@@ -328,118 +311,6 @@ let ws: WebSocket | null = null;
 let reconnectTimer: any = null;
 let heartbeatTimer: any = null;
 
-const WS_URL = `${import.meta.env.VITE_API_BASE_WS ?? "ws://localhost:3000"}/realtime`;
-
-let lastClinicId: string | null = null;
-let reconnectAttempts = 0;
-
-
-// ------------------------------------------------------------
-// Start heartbeat (ping every 25 seconds)
-// ------------------------------------------------------------
-function startHeartbeat() {
-  clearInterval(heartbeatTimer);
-  heartbeatTimer = setInterval(() => {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "PING" }));
-    }
-  }, 25000);
-}
-
-// ------------------------------------------------------------
-// Attempt reconnect with exponential backoff
-// ------------------------------------------------------------
-function scheduleReconnect(store: any) {
-  if (reconnectTimer) return;
-
-  reconnectAttempts++;
-  const delay = Math.min(1000 * reconnectAttempts, 10000); // max 10 sec
-
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    connectOperationsRealtime(store);
-  }, delay);
-}
-
-
-// ------------------------------------------------------------
-// Attach WebSocket listeners
-// ------------------------------------------------------------
-function attachListeners(store: any) {
-  if (!ws) return;
-
-  ws.onopen = () => {
-    reconnectAttempts = 0;
-
-    if (import.meta.env.MODE !== "production") {
-      console.log("[WS] Connected");
-    }
-
-    ws?.send(
-      JSON.stringify({
-        type: "SUBSCRIBE",
-        clinicId: store.getState().clinicId,
-      })
-    );
-
-    startHeartbeat();
-  };
-
-  ws.onclose = () => {
-    if (import.meta.env.MODE !== "production") {
-      console.log("[WS] Disconnected");
-    }
-    scheduleReconnect(store);
-  };
-
-  ws.onerror = () => {
-    if (import.meta.env.MODE !== "production") {
-      console.error("[WS] Error");
-    }
-    ws?.close();
-  };
-
-  ws.onmessage = (event) => {
-    let json: any;
-    try {
-      json = JSON.parse(event.data);
-    } catch {
-      console.warn("[WS] Invalid JSON", event.data);
-      return;
-    }
-
-    if (json.type === "PONG") return;
-
-    if (import.meta.env.MODE !== "production") {
-      console.log("[WS] Message:", json);
-    }
-
-    store.getState().handleRealtime(json);
-  };
-}
-
-
-// ------------------------------------------------------------
-// Connect WebSocket — CALL THIS ONCE at app load
-// ------------------------------------------------------------
-// export function connectOperationsRealtime(store: any) {
-//   const clinicId = store.getState().clinicId;
-
-//   // Re-subscribe if clinic changed (clinic switch)
-//   if (lastClinicId && lastClinicId !== clinicId && ws) {
-//     ws.send(JSON.stringify({ type: "SUBSCRIBE", clinicId }));
-//   }
-
-//   lastClinicId = clinicId;
-
-//   // Already connected?
-//   if (ws && ws.readyState === WebSocket.OPEN) return;
-
-//   // Create WS
-//   ws = new WebSocket(WS_URL);
-//   attachListeners(store);
-// }
-
 export function connectOperationsRealtime(store: any) {
   const token = localStorage.getItem("token");
 
@@ -447,6 +318,8 @@ export function connectOperationsRealtime(store: any) {
   const socket = new WebSocket(
     `ws://localhost:3001/realtime?token=${token}`
   );
+
+  ws = socket;
 
   socket.onopen = () => {
     console.log("[WS] Connected");
@@ -486,7 +359,6 @@ export function disconnectOperationsRealtime() {
 
   ws = null;
   reconnectTimer = null;
-  reconnectAttempts = 0;
 }
 
 

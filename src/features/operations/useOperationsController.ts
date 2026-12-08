@@ -3,7 +3,6 @@ import { calculateUnifiedAverageWaitMinutes } from '../operations/calculateUnifi
 
 import type { AppointmentStatus, CreateAppointmentPayload, WalkInPriority } from './api';
 
-import { apiRequest } from '../../lib/httpClient';
 import { useAuth } from '../auth/hooks/useAuth';
 import {
   type Appointment,
@@ -18,8 +17,6 @@ import {
   selectWaitTime,
   selectWalkIns,
 } from '../../lib/operationsStore';
-
-const BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080';
 
 
 export function useOperationsController() {

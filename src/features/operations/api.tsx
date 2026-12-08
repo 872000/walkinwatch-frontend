@@ -7,7 +7,6 @@ import type {
   WalkInStatus,
   WalkInTicketDTO,
   WaitTimeApiModel,
-  WalkInApiModel as BaseWalkInApiModel
 } from '@walkinwatch/common/types';
 
 
