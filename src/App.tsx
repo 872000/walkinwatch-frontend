@@ -18,11 +18,12 @@ import {
 import { Toaster } from "react-hot-toast";
 
 import { PatientTrackingPage } from "./features/patient/PatientTrackingPage";
-
+import { ClinicWebsocketBridge } from "./features/operations/ClinicWebsocketBridge";
 
 function ConsoleLayout() {
   return (
     <Layout>
+      <ClinicWebsocketBridge />
       <Outlet />
     </Layout>
   );

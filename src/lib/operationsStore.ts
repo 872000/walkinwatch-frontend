@@ -1,5 +1,9 @@
 import { create } from "zustand";
 import * as commonConstants from "@walkinwatch/common/constants";
+import type {
+  ClinicAvailabilitySlot,
+  ClinicRealtimeListing,
+} from "@walkinwatch/common/types";
 import { toast } from "react-hot-toast";   
 
 
@@ -168,6 +172,20 @@ export interface Clinic {
   postalCode?: string | null;
   country?: string | null;
   isActive?: boolean;
+  // Realtime listing metadata (clinics_update websocket). Optional and
+  // additive: populated by applyClinicRealtimeSnapshot, not read by the
+  // current UI.
+  formattedAddress?: string;
+  waitTime?: string;
+  distance?: string;
+  rating?: number;
+  numberOfRatings?: number;
+  imageURL?: string | null;
+  isOpen?: boolean;
+  services?: string[];
+  coordinate?: ClinicRealtimeListing["coordinate"];
+  availableTimeSlots?: ClinicAvailabilitySlot[];
+  bookingHorizonDays?: number | null;
 }
 
 // Ensures snapshot items ALWAYS have a sourceType
@@ -516,6 +534,7 @@ interface OperationsState {
 
   setClinicId: (clinicId: string) => void;
   loadClinics: () => Promise<string | null>;
+  applyClinicRealtimeSnapshot: (clinics: ClinicRealtimeListing[]) => void;
   reset: () => void;
   loadAll: (clinicId?: string) => Promise<void>;
 
@@ -641,6 +660,44 @@ export const useOperationsStore = create<OperationsState>((set, get) => ({
       loading: false,
       error: null,
     }),
+
+  // ------------------------
+  // Clinic realtime metadata (Marcin's clinics_update channel).
+  // Adapted to this store's identity model: listings are merged into
+  // existing clinics by id, updating only realtime metadata fields.
+  // Clinics are never added/dropped and clinicId/clinicsLoaded are
+  // never touched, so the UI (keyed by clinic.code) is unaffected.
+  applyClinicRealtimeSnapshot: (snapshot) => {
+    if (!Array.isArray(snapshot) || snapshot.length === 0) {
+      return;
+    }
+
+    const incomingById = new Map(snapshot.map((clinic) => [clinic.id, clinic]));
+
+    set((state) => ({
+      clinics: state.clinics.map((existing) => {
+        const incoming = existing.id ? incomingById.get(existing.id) : undefined;
+        if (!incoming) {
+          return existing;
+        }
+
+        return {
+          ...existing,
+          formattedAddress: incoming.address ?? existing.formattedAddress,
+          waitTime: incoming.waitTime,
+          distance: incoming.distance,
+          rating: incoming.rating,
+          numberOfRatings: incoming.numberOfRatings,
+          imageURL: incoming.imageURL,
+          isOpen: incoming.isOpen,
+          services: incoming.services,
+          coordinate: incoming.coordinate,
+          availableTimeSlots: incoming.availableTimeSlots,
+          bookingHorizonDays: incoming.bookingHorizonDays,
+        };
+      }),
+    }));
+  },
 
   // ------------------------
   loadAll: async (clinicId) => {
