@@ -3,15 +3,45 @@ import type {
   AppointmentStatus,
   ClinicApiModel,
   SuccessResponse,
-  WalkInApiModel,
   WalkInPriority,
   WalkInStatus,
   WalkInTicketDTO,
   WaitTimeApiModel,
 } from '@walkinwatch/common/types';
 
+
 import { appConfig } from '../../lib/config';
 import { apiRequest } from '../../lib/httpClient';
+
+
+export interface WalkInApiModelOverride {
+
+  id: string;
+  clinicId: string;
+  patientName: string;
+
+  priority: WalkInPriority;
+  status: WalkInStatus;
+
+  token: string;
+  tokenNumber: number;
+
+  createdAt: string;
+  updatedAt?: string;
+
+  calledAt?: string | null;
+  completedAt?: string | null;
+
+  slotId?: string;
+
+  sourceType: "WALK_IN" | "APPOINTMENT";  
+  appointmentId?: string | null;
+
+  contactInfo?: string | null;
+  notes?: string | null;
+
+  issuedAt?: string;
+}
 
 export type {
   AppointmentStatus,
@@ -19,7 +49,7 @@ export type {
   WalkInStatus,
   AppointmentApiModel,
   ClinicApiModel,
-  WalkInApiModel,
+  WalkInApiModelOverride as WalkInApiModel,
   WaitTimeApiModel,
 };
 
@@ -85,7 +115,7 @@ export const setAppointmentWait = (
   }).then((response) => response.data);
 
 export const fetchWalkIns = (clinicId: string) =>
-  apiRequest<ApiSuccess<WalkInApiModel[]>>(base, '/walk-ins', {
+  apiRequest<ApiSuccess<WalkInApiModelOverride[]>>(base, '/walk-ins', {
     method: 'GET',
     query: { clinicId },
   }).then((response) => response.data);
@@ -99,16 +129,16 @@ export const createWalkIn = (
   clinicId: string,
   payload: CreateWalkInPayload,
 ) =>
-  apiRequest<ApiSuccess<WalkInApiModel>>(base, '/walk-ins', {
+  apiRequest<ApiSuccess<WalkInApiModelOverride>>(base, '/walk-ins', {
     method: 'POST',
     body: { ...payload, clinicId },
   }).then((response) => response.data);
 
 export const updateWalkIn = (
   id: string,
-  updates: Partial<WalkInApiModel>,
+  updates: Partial<WalkInApiModelOverride>,
 ) =>
-  apiRequest<ApiSuccess<WalkInApiModel>>(base, `/walk-ins/${id}`, {
+  apiRequest<ApiSuccess<WalkInApiModelOverride>>(base, `/walk-ins/${id}`, {
     method: 'PATCH',
     body: updates,
   }).then((response) => response.data);
@@ -119,7 +149,7 @@ export const deleteWalkIn = (id: string) =>
   }).then((response) => response.data);
 
 export const callNextWalkIn = (clinicId: string) =>
-  apiRequest<ApiSuccess<WalkInApiModel | null>>(base, '/walk-ins/next', {
+  apiRequest<ApiSuccess<WalkInApiModelOverride | null>>(base, '/walk-ins/next', {
     method: 'POST',
     query: { clinicId },
   }).then((response) => response.data);
@@ -128,6 +158,16 @@ export const fetchWaitTime = (clinicId: string) =>
   apiRequest<ApiSuccess<WaitTimeApiModel | null>>(base, `/wait-times/${clinicId}`, {
     method: 'GET',
   }).then((response) => response.data);
+
+  export function checkInAppointment(base: string, id: string) {
+  return apiRequest<ApiSuccess<any>>(
+    base,
+    `/appointments/${id}/check-in`,
+    {
+      method: "POST",
+    }
+  );
+}
 
 export const updateWaitTime = (
   clinicId: string,

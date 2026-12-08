@@ -1,132 +1,166 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useState } from "react";
+import { tokenFlowSocket } from "@/lib/websocket_refactor/tokenFlow";
 
-import type { WalkInPriority } from '../../operations/api';
-
-interface WalkInFormProps {
-  onCreate: (payload: {
-    patientName: string;
-    reason: string;
-    contactInfo?: string;
-    priority: WalkInPriority;
-    notes?: string;
-  }) => Promise<string>;
-}
-
-interface WalkInFormState {
+export type WalkInCreatePayload = {
   patientName: string;
   reason: string;
-  contactInfo: string;
-  priority: WalkInPriority;
-  notes: string;
-}
-
-const initialForm: WalkInFormState = {
-  patientName: '',
-  reason: '',
-  contactInfo: '',
-  priority: 'STANDARD',
-  notes: '',
+  priority: "STANDARD" | "URGENT";
+  contactInfo?: string;
+  notes?: string;
 };
 
-export function WalkInForm({ onCreate }: WalkInFormProps) {
-  const [form, setForm] = useState(initialForm);
+interface WalkInFormProps {
+  onCreate: (payload: WalkInCreatePayload) => Promise<any>;
+  clinicId: string;
+}
+
+export function WalkInForm({ onCreate, clinicId }: WalkInFormProps) {
+  const [patient, setPatient] = useState("");
+  const [reason, setReason] = useState("");
+  const [priority, setPriority] =
+    useState<"STANDARD" | "URGENT">("STANDARD");
+  const [contact, setContact] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-    setConfirmation(null);
+  const createTokenWS = () => {
+    tokenFlowSocket.createToken({
+      clinicId,
+      patientName: patient,
+      reason,
+      timestamp: Date.now(),
+    });
+  };
 
-    if (!form.patientName.trim() || !form.reason.trim()) {
-      setError('Patient name and reason are required.');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!patient.trim() || !reason.trim()) {
+      setError("Patient and reason are required.");
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const token = await onCreate({
-        patientName: form.patientName,
-        reason: form.reason,
-        contactInfo: form.contactInfo || undefined,
-        priority: form.priority,
-        notes: form.notes || undefined,
-      });
+    setError(null);
+    setLoading(true);
 
-      setForm(initialForm);
-      setConfirmation(`Token ${token} issued.`);
+    try {
+      const payload: WalkInCreatePayload = {
+        patientName: patient.trim(),
+        reason: reason.trim(),
+        priority,
+        contactInfo: contact.trim() || undefined,
+        notes: notes.trim() || undefined,
+      };
+
+      // 🔥 FIX: we accept ANY valid ticket object from backend
+      const ticket = await onCreate(payload);
+
+      if (!ticket) {
+        throw new Error("No ticket returned.");
+      }
+
+      createTokenWS();
+
+      // 🔥 FIX: derive display token safely
+      const displayToken =
+        ticket.token ??
+        `WW-${String(ticket.tokenNumber ?? ticket.number ?? "0").padStart(
+          3,
+          "0"
+        )}`;
+
+      setToken(displayToken);
+
+      // reset fields
+      setPatient("");
+      setReason("");
+      setContact("");
+      setNotes("");
+      setPriority("STANDARD");
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to issue token');
+      console.error("TOKEN CREATE ERROR:", err);
+      setError("Unable to issue token. Please try again.");
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   };
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
       <div className="form-grid">
-        <label className="form-field">
+        <label>
           <span>Patient</span>
           <input
             type="text"
-            name="patientName"
-            value={form.patientName}
-            onChange={(event) => setForm((prev) => ({ ...prev, patientName: event.target.value }))}
-            required
+            value={patient}
+            onChange={(e) => setPatient(e.target.value)}
+            placeholder="Full name"
           />
         </label>
-        <label className="form-field">
+
+        <label>
           <span>Reason</span>
           <input
             type="text"
-            name="reason"
-            value={form.reason}
-            onChange={(event) => setForm((prev) => ({ ...prev, reason: event.target.value }))}
-            required
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for visit"
           />
         </label>
-        <label className="form-field">
+
+        <label>
           <span>Priority</span>
           <select
-            name="priority"
-            value={form.priority}
-            onChange={(event) =>
-              setForm((prev) => ({ ...prev, priority: event.target.value as WalkInPriority }))
+            value={priority}
+            onChange={(e) =>
+              setPriority(e.target.value as "STANDARD" | "URGENT")
             }
           >
             <option value="STANDARD">Standard</option>
             <option value="URGENT">Urgent</option>
           </select>
         </label>
-        <label className="form-field">
+
+        <label>
           <span>Contact</span>
           <input
             type="text"
-            name="contactInfo"
-            placeholder="Optional"
-            value={form.contactInfo}
-            onChange={(event) => setForm((prev) => ({ ...prev, contactInfo: event.target.value }))}
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+            placeholder="Phone or email (optional)"
           />
         </label>
       </div>
-      <label className="form-field">
+
+      <label>
         <span>Notes</span>
         <textarea
-          name="notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
           rows={2}
-          value={form.notes}
-          onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))}
+          placeholder="Optional notes for clinician"
         />
       </label>
-      {error && <p role="alert" className="form-error">{error}</p>}
-      {confirmation && <p role="status" className="form-success">{confirmation}</p>}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={submitting}>
-          {submitting ? 'Issuing…' : 'Issue walk-in token'}
-        </button>
-      </div>
+
+      {error && <p className="form-error">{error}</p>}
+      {token && !error && (
+        <p className="form-success">
+          Token <strong>{token}</strong> issued.
+        </p>
+      )}
+
+      <button
+        type="submit"
+        className="button button--primary"
+        disabled={loading}
+      >
+        {loading ? "Issuing..." : "Issue walk-in token"}
+      </button>
     </form>
   );
 }
+
+export default WalkInForm;

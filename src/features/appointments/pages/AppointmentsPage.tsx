@@ -8,19 +8,21 @@ import { ClinicSelector } from '../../../components/ClinicSelector';
 
 export function AppointmentsPage() {
   const {
-    clinics,
-    clinicId,
-    clinicsLoaded,
-    appointments,
-    walkIns,
-    waitTime,
-    loading,
-    error,
-    scheduleAppointment,
-    changeAppointmentStatus,
-    saveWaitTime,
-    switchClinic,
-  } = useOperationsController();
+  clinics,
+  clinicId,
+  clinicsLoaded,
+  appointments,
+  walkIns,
+  waitTime,
+  loading,
+  error,
+  switchClinic,
+  scheduleAppointment,
+  changeAppointmentStatus,
+  saveWaitTime,
+  recalcWaitTime,          
+} = useOperationsController();
+
 
   return (
     <div className="page">
@@ -48,7 +50,11 @@ export function AppointmentsPage() {
             Adjusting the wait time updates the clinic-wide estimate shown to patients. Revisit the
             value after each block of visits or surge of walk-ins to keep expectations aligned.
           </p>
-          <WaitTimeManager waitTime={waitTime} onSave={saveWaitTime} />
+          <WaitTimeManager
+                waitTime={waitTime}
+                onSave={saveWaitTime}
+                onRecalc={recalcWaitTime}
+              />
         </Card>
       </div>
       <Card title="Today's schedule" subtitle="Drag-and-drop ready architecture for integrations">

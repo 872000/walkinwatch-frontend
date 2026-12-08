@@ -1,11 +1,63 @@
-import type { ChangeEvent } from 'react';
+import type { Clinic } from "../lib/operationsStore";
+import { CLINIC_COORDS, normalizeClinicCode } from "../lib/clinicCoords";
 
-import type { Clinic } from '../lib/operationsStore';
+declare global {
+  interface Window {
+    __wwMap?: any;
+    __wwMarkers?: Record<string, any>;
+    flyToClinic?: (clinicId: string) => void;
+  }
+}
+
+// ---- Central helper that any page can call ----
+export function flyToClinic(clinicId: string) {
+  const normalized = normalizeClinicCode(clinicId);
+  if (!normalized) return;
+
+  const coords = CLINIC_COORDS[normalized];
+  const map = window.__wwMap;
+
+  if (!coords || !map) return;
+
+  map.flyTo([coords.lat, coords.lng], 13, {
+    animate: true,
+    duration: 1.2,
+    easeLinearity: 0.25,
+  });
+
+  // Optional highlight of markers if __wwMarkers is set
+  if (window.__wwMarkers) {
+    Object.entries(window.__wwMarkers).forEach(([id, marker]) => {
+      if (!marker || !marker._icon) return;
+
+      if (id === normalized) {
+        marker._icon.classList.add("clinic-marker-active");
+        marker._icon.style.animation = "bounce-marker 0.6s ease";
+      } else {
+        marker._icon.classList.remove("clinic-marker-active");
+        marker._icon.style.animation = "";
+      }
+    });
+  }
+
+  const banner = document.getElementById("selected-clinic-banner");
+  if (banner) {
+    banner.innerText = `Selected clinic: ${
+      CLINIC_COORDS[normalized].displayName
+    }`;
+    banner.style.opacity = "1";
+  }
+}
+
+// expose to global (for any page)
+if (typeof window !== "undefined") {
+  window.flyToClinic = flyToClinic;
+}
 
 interface ClinicSelectorProps {
   clinics: Clinic[];
   selectedClinicId: string;
-  onSelect: (clinicId: string) => Promise<void> | void;
+  onSelect: (clinicId: string) => void | Promise<void>;
   loading?: boolean;
   disabled?: boolean;
 }
@@ -17,45 +69,56 @@ export function ClinicSelector({
   loading = false,
   disabled = false,
 }: ClinicSelectorProps) {
-  const handleChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    const nextClinicId = event.target.value;
-    const result = onSelect(nextClinicId);
-    if (result && typeof (result as Promise<unknown>).catch === 'function') {
-      (result as Promise<unknown>).catch(() => {
-        /* errors surface through consuming store */
-      });
-    }
+  const isDisabled = disabled || loading || clinics.length === 0;
+
+  const handleSelect = (rawId: string) => {
+    // normalize so both dropdown + map use the same ID
+    const normalized = normalizeClinicCode(rawId) ?? rawId;
+    onSelect(normalized);
+    flyToClinic(normalized);
   };
 
   return (
-    <div className="clinic-selector" aria-live="polite">
-      <label className="form-field">
+    <div className="form-field">
+      <label className="form-field__label">
         <span>Clinic</span>
         <select
-          className="input-select"
-          value={selectedClinicId}
-          onChange={handleChange}
-          disabled={disabled || clinics.length === 0}
-          aria-busy={loading}
+          className="form-field__control"
+          value={selectedClinicId ?? ""}
+          onChange={(e) => handleSelect(e.target.value)}
+          disabled={isDisabled}
         >
-          {clinics.length === 0 ? (
+          {clinics.length === 0 && (
             <option value="" disabled>
-              {loading ? 'Loading clinics…' : 'No clinics available'}
+              {loading ? "Loading clinics…" : "No clinics available"}
             </option>
-          ) : (
-            clinics.map((clinic) => (
-              <option key={clinic.id} value={clinic.id}>
-                {clinic.name}
-              </option>
-            ))
+          )}
+
+          {clinics.length > 0 && (
+            <>
+              {!selectedClinicId && (
+                <option value="" disabled>
+                  Select a clinic…
+                </option>
+              )}
+
+              {clinics.map((clinic) => (
+                <option
+                  // value can be either backend code or name;
+                  // normalizeClinicCode will translate it on select
+                  key={clinic.id ?? clinic.code}
+                  value={clinic.code ?? clinic.name}
+                >
+                  {clinic.name ??
+                    CLINIC_COORDS[clinic.code as keyof typeof CLINIC_COORDS]
+                      ?.displayName ??
+                    clinic.code}
+                </option>
+              ))}
+            </>
           )}
         </select>
       </label>
-      {loading && (
-        <p className="form-hint" role="status">
-          Loading clinics…
-        </p>
-      )}
     </div>
   );
 }

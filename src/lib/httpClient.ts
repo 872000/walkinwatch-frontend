@@ -15,9 +15,7 @@ const buildUrl = (baseUrl: string, path: string, query?: RequestOptions['query']
 
   if (query) {
     Object.entries(query).forEach(([key, value]) => {
-      if (value === undefined || value === null) {
-        return;
-      }
+      if (value === undefined || value === null) return;
       url.searchParams.set(key, String(value));
     });
   }
@@ -33,9 +31,16 @@ export async function apiRequest<T>(
   const url = buildUrl(baseUrl, path, query);
   const finalHeaders = new Headers(headers);
 
+  // ✅ Automatically attach JSON content type if not form-data
   const hasFormData = body instanceof FormData;
   if (!hasFormData && !finalHeaders.has('Content-Type')) {
     finalHeaders.set('Content-Type', 'application/json');
+  }
+
+  // ✅ Automatically attach token from localStorage
+  const token = localStorage.getItem('token');
+  if (token) {
+    finalHeaders.set('Authorization', `Bearer ${token}`);
   }
 
   const response = await fetch(url, {

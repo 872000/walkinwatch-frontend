@@ -6,9 +6,10 @@ import type { WaitTimeSnapshot } from '../../../lib/operationsStore';
 interface WaitTimeManagerProps {
   waitTime: WaitTimeSnapshot | null;
   onSave: (minutes: number) => Promise<void>;
+  onRecalc?: () => Promise<number>;
 }
 
-export function WaitTimeManager({ waitTime, onSave }: WaitTimeManagerProps) {
+export function WaitTimeManager({ waitTime, onSave, onRecalc }: WaitTimeManagerProps) {
   const [minutes, setMinutes] = useState<number>(waitTime?.averageMinutes ?? 0);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,11 +22,14 @@ export function WaitTimeManager({ waitTime, onSave }: WaitTimeManagerProps) {
     }
   }, [waitTime?.averageMinutes]);
 
-  useEffect(() => () => {
-    if (timeoutRef.current) {
-      window.clearTimeout(timeoutRef.current);
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      if (timeoutRef.current) {
+        window.clearTimeout(timeoutRef.current);
+      }
+    },
+    [],
+  );
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,6 +52,28 @@ export function WaitTimeManager({ waitTime, onSave }: WaitTimeManagerProps) {
     }
   };
 
+  const handleRecalc = async () => {
+    if (!onRecalc) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const avg = await onRecalc();
+      setMinutes(avg);
+      setSaved(true);
+      if (timeoutRef.current) {
+        window.clearTimeout(timeoutRef.current);
+      }
+      timeoutRef.current = window.setTimeout(() => {
+        setSaved(false);
+        timeoutRef.current = null;
+      }, 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to recalculate wait time');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const lastUpdatedLabel = waitTime?.updatedAt
     ? formatDistanceToNow(new Date(waitTime.updatedAt), { addSuffix: true })
     : 'never';
@@ -64,13 +90,27 @@ export function WaitTimeManager({ waitTime, onSave }: WaitTimeManagerProps) {
           onChange={(event) => setMinutes(Number(event.target.value))}
         />
       </label>
+
       <button type="submit" className="button button--secondary" disabled={saving}>
         {saving ? 'Saving…' : 'Save estimate'}
       </button>
+
+      {onRecalc && (
+        <button
+          type="button"
+          className="button button--ghost"
+          disabled={saving}
+          onClick={handleRecalc}
+        >
+          {saving ? 'Working…' : 'Recalculate'}
+        </button>
+      )}
+
       <div className="form-hint" role="status">
         Updated {lastUpdatedLabel}
         {saved ? ' • Saved' : ''}
       </div>
+
       {error && (
         <p className="form-error" role="alert">
           {error}

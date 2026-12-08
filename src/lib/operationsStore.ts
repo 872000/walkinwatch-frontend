@@ -1,9 +1,12 @@
-import { create } from 'zustand';
+import { create } from "zustand";
+import * as commonConstants from "@walkinwatch/common/constants";
+import type {
+  ClinicAvailabilitySlot,
+  ClinicRealtimeListing,
+} from "@walkinwatch/common/types";
 
-import * as commonConstants from '@walkinwatch/common/constants';
 
 const { DEFAULT_CLINIC_ID } = commonConstants;
-
 export { DEFAULT_CLINIC_ID };
 
 import {
@@ -19,20 +22,61 @@ import {
   updateAppointmentStatus as updateAppointmentStatusRequest,
   updateWaitTime as updateWaitTimeRequest,
   updateWalkIn as updateWalkInRequest,
-} from '../features/operations/api';
+} from "../features/operations/api";
+
 import type {
   AppointmentApiModel,
   AppointmentStatus,
-  ClinicApiModel,
   CreateAppointmentPayload,
   WalkInApiModel,
   WalkInPriority,
   WalkInStatus,
   WaitTimeApiModel,
-} from '../features/operations/api';
+} from "../features/operations/api";
 
+
+
+// ---------------------------
+// WebSocket realtime messages
+// ---------------------------
+export type OperationsRealtimeMessage =
+  | { type: "WALKIN_CREATED"; data: WalkInApiModel }
+  | { type: "WALKIN_UPDATED"; data: WalkInApiModel }
+  | { type: "WALKIN_DELETED"; data: { id: string } }
+  | { type: "APPOINTMENT_CREATED"; data: AppointmentApiModel }
+  | { type: "APPOINTMENT_UPDATED"; data: AppointmentApiModel }
+  | { type: "APPOINTMENT_STATUS_CHANGED"; data: AppointmentApiModel }
+  | { type: "WAIT_TIME_UPDATED"; data: WaitTimeApiModel | null }
+
+  // NEW EVENTS — CORRECT SHAPE
+  | { type: "CALL_NEXT"; data: WalkInApiModel }
+
+  | {
+      type: "QUEUE_SNAPSHOT";
+      data: Array<WalkInApiModel | AppointmentApiModel>;
+    }
+
+  | {
+      type: "PATIENT_NEAR_FRONT";
+      data: {
+        ticketId: string;
+        position: number;
+      };
+    }
+
+  | {
+      type: "PATIENT_READY";
+      data: {
+        ticketId: string;
+        position: number;
+      };
+    };
 type NullableDate = string | null;
+    
 
+// ---------------------------
+// Appointment
+// ---------------------------
 export interface Appointment {
   id: string;
   clinicId: string;
@@ -54,33 +98,70 @@ export interface Appointment {
   updatedAt: string;
 }
 
+// ---------------------------
+// Walk-In Ticket
+// ---------------------------
 export interface WalkInTicket {
   id: string;
   clinicId: string;
   patientName: string;
-  reason: string;
+  reason?: string;
   priority: WalkInPriority;
   status: WalkInStatus;
-  token: string;
-  tokenNumber: number;
+  token?: string;
+  tokenNumber?: string | number;
+  slotId?: string | null;
+  sourceType?: "WALK_IN" | "APPOINTMENT";
+  appointmentId?: string | null;
   contactInfo?: string;
   notes?: string;
-  issuedAt: string;
+  createdAt: string;
+  updatedAt?: string;
   calledAt?: NullableDate;
   completedAt?: NullableDate;
+
+   /** ⭐ NEW FIELDS ⭐ */
+  eta?: number;          // 5 mins, 10 mins …
+  waitMinutes?: number;  // same as ETA
+  estimatedStart?: string;
 }
 
+// ---------------------------
+// Unified Queue Item
+// ---------------------------
+export interface UnifiedQueueItem {
+  id: string;
+  clinicId: string;
+  patientName: string;
+  reason?: string;
+  slotId: string | null;
+  sourceType: "WALK_IN" | "APPOINTMENT";
+  appointmentId?: string | null;
+  priority: WalkInPriority | "STANDARD";
+  status: WalkInStatus | AppointmentStatus;
+  token?: string;
+  tokenNumber?: string | number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+// ---------------------------
+// Wait Time
+// ---------------------------
 export interface WaitTimeSnapshot {
   clinicId: string;
   averageMinutes: number;
   updatedAt: string;
 }
 
+// ---------------------------
+// Clinic
+// ---------------------------
 export interface Clinic {
-  id: string;
+  id?: string;
   code: string;
   name: string;
-  timezone: string;
+  timezone?: string;
   phoneNumber?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;
@@ -88,9 +169,228 @@ export interface Clinic {
   province?: string | null;
   postalCode?: string | null;
   country?: string | null;
-  isActive: boolean;
+  isActive?: boolean;
+  // Realtime listing metadata (clinics_update websocket). Optional and
+  // additive: populated by applyClinicRealtimeSnapshot, not read by the
+  // current UI.
+  formattedAddress?: string;
+  waitTime?: string;
+  distance?: string;
+  rating?: number;
+  numberOfRatings?: number;
+  imageURL?: string | null;
+  isOpen?: boolean;
+  services?: string[];
+  coordinate?: ClinicRealtimeListing["coordinate"];
+  availableTimeSlots?: ClinicAvailabilitySlot[];
+  bookingHorizonDays?: number | null;
 }
 
+// Ensures snapshot items ALWAYS have a sourceType
+export type SnapshotItem =
+  | (WalkInApiModel & { sourceType: "WALK_IN" })
+  | (AppointmentApiModel & { sourceType: "APPOINTMENT" });
+
+
+// ---------------------------------------------------------
+// MAPPERS — MUST BE ABOVE ZUSTAND
+// ---------------------------------------------------------
+
+const toAppointment = (api: AppointmentApiModel): Appointment => ({
+  id: api.id,
+  clinicId: api.clinicId,
+  createdBy: api.createdBy,
+  patientId: api.patientId ?? null,
+  startTime: new Date(api.startTime).toISOString(),
+  durationMinutes: api.durationMinutes,
+  status: api.status,
+  waitTime: api.waitTime ?? undefined,
+  providerId: api.providerId ?? null,
+  providerName: api.providerName ?? null,
+  patientName: api.patientName ?? null,
+  reasonCode: api.reasonCode ?? null,
+  notes: api.notes ?? null,
+  contactInfo: api.contactInfo ?? null,
+  checkInTime: api.checkInTime
+    ? new Date(api.checkInTime).toISOString()
+    : null,
+  serviceStartTime: api.serviceStartTime
+    ? new Date(api.serviceStartTime).toISOString()
+    : null,
+  createdAt: new Date(api.createdAt).toISOString(),
+  updatedAt: new Date(api.updatedAt).toISOString(),
+});
+
+const toWalkIn = (api: WalkInApiModel): WalkInTicket => ({
+  id: api.id,
+  clinicId: api.clinicId,
+  patientName: api.patientName ?? "Anonymous",
+
+  priority: api.priority ?? "STANDARD",
+  status: api.status ?? "WAITING",
+  token: api.token,
+  tokenNumber: api.tokenNumber,
+
+  reason: (api as any).reason ?? "",
+  contactInfo: (api as any).contactInfo ?? undefined,
+  notes: (api as any).notes ?? undefined,
+
+  slotId: (api as any).slotId ?? null,
+  sourceType: (api as any).sourceType ?? "WALK_IN",
+  appointmentId: (api as any).appointmentId ?? null,
+
+  createdAt: api.createdAt
+    ? new Date(api.createdAt).toISOString()
+    : (api as any).issuedAt
+    ? new Date((api as any).issuedAt).toISOString()
+    : new Date().toISOString(),
+
+  updatedAt: api.updatedAt
+    ? new Date(api.updatedAt).toISOString()
+    : undefined,
+
+  calledAt: (api as any).calledAt
+    ? new Date((api as any).calledAt).toISOString()
+    : null,
+
+  completedAt: (api as any).completedAt
+    ? new Date((api as any).completedAt).toISOString()
+    : null,
+});
+
+const toWaitTime = (
+  api: WaitTimeApiModel | null
+): WaitTimeSnapshot | null => {
+  if (!api) return null;
+  return {
+    clinicId: api.clinicId,
+    averageMinutes: api.averageMinutes,
+    updatedAt: new Date(api.updatedAt).toISOString(),
+  };
+};
+
+// ✔️ FIXED: moved above Zustand
+const toAppointmentUpdatePayload = (
+  updates: Partial<Appointment>
+): Partial<AppointmentApiModel> => {
+  const payload: Partial<AppointmentApiModel> = {};
+
+  if (updates.startTime !== undefined) payload.startTime = updates.startTime;
+  if (updates.durationMinutes !== undefined)
+    payload.durationMinutes = updates.durationMinutes;
+  if (updates.status !== undefined) payload.status = updates.status;
+  if (updates.patientId !== undefined)
+    payload.patientId = updates.patientId ?? null;
+  if (updates.contactInfo !== undefined)
+    payload.contactInfo = updates.contactInfo ?? null;
+  if (updates.notes !== undefined) payload.notes = updates.notes ?? null;
+  if (updates.waitTime !== undefined) payload.waitTime = updates.waitTime;
+  if (updates.checkInTime !== undefined)
+    payload.checkInTime = updates.checkInTime ?? undefined;
+  if (updates.serviceStartTime !== undefined)
+    payload.serviceStartTime = updates.serviceStartTime ?? undefined;
+  if (updates.providerId !== undefined)
+    payload.providerId = updates.providerId ?? null;
+  if (updates.providerName !== undefined)
+    payload.providerName = updates.providerName ?? null;
+  if (updates.patientName !== undefined)
+    payload.patientName = updates.patientName ?? undefined;
+  if (updates.reasonCode !== undefined)
+    payload.reasonCode = updates.reasonCode ?? null;
+  if (updates.clinicId !== undefined)
+    payload.clinicId = updates.clinicId;
+
+  return payload;
+};
+
+// ============================================================================
+// V4 — WEBSOCKET REALTIME ENGINE
+// ============================================================================
+
+let ws: WebSocket | null = null;
+let reconnectTimer: any = null;
+let heartbeatTimer: any = null;
+
+export function connectOperationsRealtime(store: any) {
+  const token = localStorage.getItem("token");
+
+  // IMPORTANT: send token via query string
+  const socket = new WebSocket(
+    `ws://localhost:3001/realtime?token=${token}`
+  );
+
+  ws = socket;
+
+  socket.onopen = () => {
+    console.log("[WS] Connected");
+  };
+
+  socket.onmessage = (msg) => {
+  const data = JSON.parse(msg.data);
+  store.getState().handleRealtime(data);
+};
+
+
+  socket.onclose = () => {
+    console.log("[WS] Disconnected");
+  };
+}
+
+
+
+// ------------------------------------------------------------
+// Disconnect (logout / teardown)
+// ------------------------------------------------------------
+export function disconnectOperationsRealtime() {
+  if (import.meta.env.MODE!== "production") {
+    console.log("[WS] Manual disconnect");
+  }
+
+  clearInterval(heartbeatTimer);
+  clearTimeout(reconnectTimer);
+
+  if (ws) {
+    ws.onopen = null;
+    ws.onclose = null;
+    ws.onerror = null;
+    ws.onmessage = null;
+    ws.close();
+  }
+
+  ws = null;
+  reconnectTimer = null;
+}
+
+
+// ---------------------------------------------------------
+// Queue Sort
+// ---------------------------------------------------------
+const sortAppointments = (list: Appointment[]) =>
+  [...list].sort(
+    (a, b) =>
+      new Date(a.startTime).getTime() -
+      new Date(b.startTime).getTime()
+  );
+
+function sortUnifiedQueue(list: UnifiedQueueItem[]): UnifiedQueueItem[] {
+  return [...list].sort((a, b) => {
+    if (a.slotId && b.slotId && a.slotId !== b.slotId) {
+      return a.slotId.localeCompare(b.slotId);
+    }
+    if (a.priority !== b.priority) {
+      return a.priority === "URGENT" ? -1 : 1;
+    }
+    return (
+      new Date(a.createdAt).getTime() -
+      new Date(b.createdAt).getTime()
+    );
+  });
+}
+
+
+// ---------------------------------------------------------
+// ZUSTAND STORE
+// ---------------------------------------------------------
 interface OperationsState {
   clinicId: string;
   clinics: Clinic[];
@@ -98,22 +398,42 @@ interface OperationsState {
   appointments: Appointment[];
   walkIns: WalkInTicket[];
   waitTime: WaitTimeSnapshot | null;
+  unifiedQueue: UnifiedQueueItem[];
   loading: boolean;
   error: string | null;
+  highlightedTicketId?: string | null;
+  
+
   setClinicId: (clinicId: string) => void;
   loadClinics: () => Promise<string | null>;
+  applyClinicRealtimeSnapshot: (clinics: ClinicRealtimeListing[]) => void;
   reset: () => void;
   loadAll: (clinicId?: string) => Promise<void>;
+
+  rebuildUnifiedQueue: () => void;
+
   createAppointment: (
     payload: CreateAppointmentPayload,
-    clinicId?: string,
+    clinicId?: string
   ) => Promise<Appointment>;
-  updateAppointmentStatus: (id: string, status: AppointmentStatus) => Promise<void>;
+
+  updateAppointmentStatus: (
+    id: string,
+    status: AppointmentStatus
+  ) => Promise<void>;
+
   updateAppointmentDetails: (
     id: string,
-    updates: Partial<Appointment>,
+    updates: Partial<Appointment>
   ) => Promise<void>;
-  updateClinicWaitTime: (averageMinutes: number, clinicId?: string) => Promise<void>;
+
+  checkInAppointment: (id: string) => Promise<void>;
+
+  updateClinicWaitTime: (
+    averageMinutes: number,
+    clinicId?: string
+  ) => Promise<void>;
+
   issueWalkIn: (
     payload: {
       patientName: string;
@@ -122,169 +442,145 @@ interface OperationsState {
       contactInfo?: string;
       notes?: string;
     },
-    clinicId?: string,
+    clinicId?: string
   ) => Promise<WalkInTicket>;
+
   updateWalkInStatus: (
     id: string,
-    updates: Partial<Pick<WalkInTicket, 'status' | 'priority' | 'notes' | 'contactInfo'>>,
+    updates: Partial<
+      Pick<WalkInTicket, "status" | "priority" | "notes" | "contactInfo">
+    >
   ) => Promise<void>;
+
   removeWalkIn: (id: string) => Promise<void>;
   callNextWalkIn: (clinicId?: string) => Promise<WalkInTicket | null>;
+
+  handleRealtime: (msg: OperationsRealtimeMessage) => void;
+  calculateWaitEstimates: () => void;
 }
 
-const toAppointment = (apiModel: AppointmentApiModel): Appointment => ({
-  id: apiModel.id,
-  clinicId: apiModel.clinicId,
-  createdBy: apiModel.createdBy,
-  patientId: apiModel.patientId ?? null,
-  startTime: new Date(apiModel.startTime).toISOString(),
-  durationMinutes: apiModel.durationMinutes,
-  status: apiModel.status,
-  waitTime: apiModel.waitTime ?? undefined,
-  providerId: apiModel.providerId ?? null,
-  providerName: apiModel.providerName ?? null,
-  patientName: apiModel.patientName ?? null,
-  reasonCode: apiModel.reasonCode ?? null,
-  notes: apiModel.notes ?? null,
-  contactInfo: apiModel.contactInfo ?? null,
-  checkInTime: apiModel.checkInTime ? new Date(apiModel.checkInTime).toISOString() : null,
-  serviceStartTime: apiModel.serviceStartTime
-    ? new Date(apiModel.serviceStartTime).toISOString()
-    : null,
-  createdAt: new Date(apiModel.createdAt).toISOString(),
-  updatedAt: new Date(apiModel.updatedAt).toISOString(),
-});
 
-const sortAppointments = (appointments: Appointment[]) =>
-  [...appointments].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
-
-const toWalkIn = (apiModel: WalkInApiModel): WalkInTicket => ({
-  ...apiModel,
-  issuedAt: new Date(apiModel.issuedAt).toISOString(),
-  calledAt: apiModel.calledAt ? new Date(apiModel.calledAt).toISOString() : null,
-  completedAt: apiModel.completedAt ? new Date(apiModel.completedAt).toISOString() : null,
-});
-
-const toWaitTime = (apiModel: WaitTimeApiModel | null): WaitTimeSnapshot | null => {
-  if (!apiModel) {
-    return null;
-  }
-
-  return {
-    clinicId: apiModel.clinicId,
-    averageMinutes: apiModel.averageMinutes,
-    updatedAt: new Date(apiModel.updatedAt).toISOString(),
-  };
-};
-
-const toClinic = (apiModel: ClinicApiModel): Clinic => ({
-  id: apiModel.id,
-  code: apiModel.code,
-  name: apiModel.name,
-  timezone: apiModel.timezone,
-  phoneNumber: apiModel.phoneNumber ?? null,
-  addressLine1: apiModel.addressLine1 ?? null,
-  addressLine2: apiModel.addressLine2 ?? null,
-  city: apiModel.city ?? null,
-  province: apiModel.province ?? null,
-  postalCode: apiModel.postalCode ?? null,
-  country: apiModel.country ?? null,
-  isActive: apiModel.isActive,
-});
-
-const toAppointmentUpdatePayload = (updates: Partial<Appointment>): Partial<AppointmentApiModel> => {
-  const payload: Partial<AppointmentApiModel> = {};
-
-  if (updates.startTime !== undefined) {
-    payload.startTime = updates.startTime;
-  }
-  if (updates.durationMinutes !== undefined) {
-    payload.durationMinutes = updates.durationMinutes;
-  }
-  if (updates.status !== undefined) {
-    payload.status = updates.status;
-  }
-  if (updates.patientId !== undefined) {
-    payload.patientId = updates.patientId ?? null;
-  }
-  if (updates.contactInfo !== undefined) {
-    payload.contactInfo = updates.contactInfo ?? null;
-  }
-  if (updates.notes !== undefined) {
-    payload.notes = updates.notes ?? null;
-  }
-  if (updates.waitTime !== undefined) {
-    payload.waitTime = updates.waitTime;
-  }
-  if (updates.checkInTime !== undefined) {
-    payload.checkInTime = updates.checkInTime ?? undefined;
-  }
-  if (updates.serviceStartTime !== undefined) {
-    payload.serviceStartTime = updates.serviceStartTime ?? undefined;
-  }
-  if (updates.providerId !== undefined) {
-    payload.providerId = updates.providerId ?? null;
-  }
-  if (updates.providerName !== undefined) {
-    payload.providerName = updates.providerName ?? null;
-  }
-  if (updates.patientName !== undefined) {
-    payload.patientName =
-      updates.patientName === null ? undefined : updates.patientName;
-  }
-  if (updates.reasonCode !== undefined) {
-    payload.reasonCode = updates.reasonCode ?? null;
-  }
-  if (updates.clinicId !== undefined) {
-    payload.clinicId = updates.clinicId;
-  }
-
-  return payload;
-};
-
+// ---------------------------
+// STORE START
+// ---------------------------
 export const useOperationsStore = create<OperationsState>((set, get) => ({
   clinicId: DEFAULT_CLINIC_ID,
   clinics: [],
   clinicsLoaded: false,
   appointments: [],
   walkIns: [],
+  unifiedQueue: [],
   waitTime: null,
   loading: false,
   error: null,
+  highlightedTicketId: null,
+  // ------------------------
   setClinicId: (clinicId) => set({ clinicId }),
+
+  // ------------------------
   loadClinics: async () => {
     try {
       const clinics = await fetchClinics();
-      const normalized = clinics.map(toClinic).filter((clinic) => clinic.isActive);
-      let nextClinicId = get().clinicId;
-      if (!normalized.some((clinic) => clinic.id === nextClinicId)) {
-        nextClinicId = normalized[0]?.id ?? DEFAULT_CLINIC_ID;
+      // const normalized = clinics
+      //   .map((c) => ({
+      //     id: c.id ?? c.code,
+      //     ...c,
+      //   }))
+      //   .filter((c) => c.isActive);
+      const normalized = clinics
+          .map((c) => {
+            const { id, ...rest } = c;
+
+            // Remove id from rest explicitly
+            const cleanRest = { ...rest };
+            delete (cleanRest as any).id;
+
+            return {
+              id: id ?? c.code,
+              ...cleanRest,
+            };
+          })
+          .filter((c) => c.isActive);
+
+
+      let nextId = get().clinicId;
+      if (!normalized.some((c) => c.id === nextId)) {
+        nextId = normalized[0]?.id ?? DEFAULT_CLINIC_ID;
       }
 
       set({
         clinics: normalized,
         clinicsLoaded: true,
-        clinicId: nextClinicId,
+        clinicId: nextId,
         error: null,
       });
 
-      return normalized.length > 0 ? nextClinicId : null;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to load clinics';
-      set({ error: message, clinicsLoaded: true });
-      throw error;
+      return nextId;
+    } catch (err) {
+      set({ error: "Unable to load clinics", clinicsLoaded: true });
+      throw err;
     }
   },
-  reset: () => set({ appointments: [], walkIns: [], waitTime: null, loading: false, error: null }),
+
+  // ------------------------
+  reset: () =>
+    set({
+      appointments: [],
+      walkIns: [],
+      unifiedQueue: [],
+      waitTime: null,
+      loading: false,
+      error: null,
+    }),
+
+  // ------------------------
+  // Clinic realtime metadata (Marcin's clinics_update channel).
+  // Adapted to this store's identity model: listings are merged into
+  // existing clinics by id, updating only realtime metadata fields.
+  // Clinics are never added/dropped and clinicId/clinicsLoaded are
+  // never touched, so the UI (keyed by clinic.code) is unaffected.
+  applyClinicRealtimeSnapshot: (snapshot) => {
+    if (!Array.isArray(snapshot) || snapshot.length === 0) {
+      return;
+    }
+
+    const incomingById = new Map(snapshot.map((clinic) => [clinic.id, clinic]));
+
+    set((state) => ({
+      clinics: state.clinics.map((existing) => {
+        const incoming = existing.id ? incomingById.get(existing.id) : undefined;
+        if (!incoming) {
+          return existing;
+        }
+
+        return {
+          ...existing,
+          formattedAddress: incoming.address ?? existing.formattedAddress,
+          waitTime: incoming.waitTime,
+          distance: incoming.distance,
+          rating: incoming.rating,
+          numberOfRatings: incoming.numberOfRatings,
+          imageURL: incoming.imageURL,
+          isOpen: incoming.isOpen,
+          services: incoming.services,
+          coordinate: incoming.coordinate,
+          availableTimeSlots: incoming.availableTimeSlots,
+          bookingHorizonDays: incoming.bookingHorizonDays,
+        };
+      }),
+    }));
+  },
+
+  // ------------------------
   loadAll: async (clinicId) => {
-    const targetClinic = clinicId ?? get().clinicId;
-    set({ loading: true, error: null, clinicId: targetClinic });
+    const target = clinicId ?? get().clinicId;
+    set({ loading: true, error: null });
 
     try {
       const [appointments, walkIns, waitTime] = await Promise.all([
-        fetchAppointments(targetClinic),
-        fetchWalkIns(targetClinic),
-        fetchWaitTime(targetClinic),
+        fetchAppointments(target),
+        fetchWalkIns(target),
+        fetchWaitTime(target),
       ]);
 
       set({
@@ -293,86 +589,384 @@ export const useOperationsStore = create<OperationsState>((set, get) => ({
         waitTime: toWaitTime(waitTime),
         loading: false,
       });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to load clinic data';
-      set({ error: message, loading: false });
-      throw error;
+
+      get().rebuildUnifiedQueue();
+    } catch {
+      set({ loading: false });
     }
   },
+
+  // ------------------------
+  rebuildUnifiedQueue: () => {
+    const { walkIns, appointments } = get();
+
+    const walkItems: UnifiedQueueItem[] = walkIns.map((w) => ({
+      id: w.id,
+      clinicId: w.clinicId,
+      patientName: w.patientName,
+      reason: w.reason,
+      slotId: w.slotId ?? null,
+      sourceType: "WALK_IN",
+      appointmentId: null,
+      priority: w.priority,
+      status: w.status,
+      token: w.token,
+      tokenNumber: w.tokenNumber,
+      createdAt: w.createdAt,
+      updatedAt: w.updatedAt,
+    }));
+    const apptItems: UnifiedQueueItem[] = appointments
+      .filter((a) => a.status === "CHECKED_IN")
+      .map((a) => ({
+        id: a.id,
+        clinicId: a.clinicId,
+        patientName: a.patientName ?? "Unknown",
+        reason: a.reasonCode ?? undefined,
+        slotId: a.startTime,
+        sourceType: "APPOINTMENT",
+        appointmentId: a.id,
+        priority: "STANDARD",
+        status: a.status,
+        createdAt: a.createdAt,
+        updatedAt: a.updatedAt,
+      }));
+
+    set({
+      unifiedQueue: sortUnifiedQueue([...walkItems, ...apptItems]),
+    });
+     get().calculateWaitEstimates();
+  },
+
+calculateWaitEstimates: () => {
+  const { unifiedQueue } = get();
+
+  // 1) PRIORITY SORT — URGENT ALWAYS FIRST
+  const sorted = [...unifiedQueue].sort((a, b) => {
+    if (a.priority === "URGENT" && b.priority !== "URGENT") return -1;
+    if (b.priority === "URGENT" && a.priority !== "URGENT") return 1;
+
+    // Otherwise by tokenNumber to keep consistent visual order
+    const numA = Number(a.tokenNumber ?? 9999);
+    const numB = Number(b.tokenNumber ?? 9999);
+    return numA - numB;
+  });
+
+  // 2) REASSIGN ETA
+  let minuteCounter = 5;
+
+  const updated = sorted.map((item) => {
+    const eta = minuteCounter;
+    minuteCounter += 5;
+
+    return {
+      ...item,
+      eta,                  // ETA in minutes (5, 10, 15…)
+      waitMinutes: eta,     // waiting column uses this
+      estimatedStart: new Date(
+        Date.now() + eta * 60 * 1000
+      ).toISOString(),
+    };
+  });
+
+  // 3) Write back the updated structure
+  set({
+    unifiedQueue: updated,
+  });
+},
+
+  
+
+  // ------------------------
   createAppointment: async (payload, clinicId) => {
-    const targetClinic = clinicId ?? get().clinicId;
-    const appointment = await createAppointmentRequest(targetClinic, payload);
-    const normalized = toAppointment(appointment);
+    const target = clinicId ?? get().clinicId;
+    const appt = await createAppointmentRequest(target, payload);
+    const normalized = toAppointment(appt);
 
     set((state) => ({
       appointments: sortAppointments([...state.appointments, normalized]),
     }));
 
+    get().rebuildUnifiedQueue();
     return normalized;
   },
+
+  // ------------------------
   updateAppointmentStatus: async (id, status) => {
-    const appointment = await updateAppointmentStatusRequest(id, status);
-    const normalized = toAppointment(appointment);
+    const updated = await updateAppointmentStatusRequest(id, status);
+    const normalized = toAppointment(updated);
 
     set((state) => ({
-      appointments: sortAppointments(
-        state.appointments.map((existing) => (existing.id === id ? normalized : existing)),
+      appointments: state.appointments.map((a) =>
+        a.id === id ? normalized : a
       ),
     }));
+
+    get().rebuildUnifiedQueue();
   },
+
+  // ------------------------
   updateAppointmentDetails: async (id, updates) => {
-    const appointment = await updateAppointmentRequest(id, toAppointmentUpdatePayload(updates));
-    const normalized = toAppointment(appointment);
+    const updated = await updateAppointmentRequest(
+      id,
+      toAppointmentUpdatePayload(updates)
+    );
+
+    const normalized = toAppointment(updated);
+
     set((state) => ({
-      appointments: sortAppointments(
-        state.appointments.map((existing) => (existing.id === id ? normalized : existing)),
+      appointments: state.appointments.map((a) =>
+        a.id === id ? normalized : a
       ),
     }));
+
+    get().rebuildUnifiedQueue();
   },
+
+  // ------------------------
+  checkInAppointment: async (id) => {
+    const updated = await updateAppointmentStatusRequest(id, "CHECKED_IN");
+    const normalized = toAppointment(updated);
+
+    set((state) => ({
+      appointments: state.appointments.map((a) =>
+        a.id === id ? normalized : a
+      ),
+    }));
+
+    get().rebuildUnifiedQueue();
+  },
+
+  // ------------------------
   updateClinicWaitTime: async (averageMinutes, clinicId) => {
-    const targetClinic = clinicId ?? get().clinicId;
-    const snapshot = await updateWaitTimeRequest(targetClinic, averageMinutes);
+    const target = clinicId ?? get().clinicId;
+    const snapshot = await updateWaitTimeRequest(target, averageMinutes);
     set({ waitTime: toWaitTime(snapshot) });
   },
+
+  // ------------------------
   issueWalkIn: async (payload, clinicId) => {
-    const targetClinic = clinicId ?? get().clinicId;
-    const ticket = await createWalkInRequest(targetClinic, payload);
+    const target = clinicId ?? get().clinicId;
+    const ticket = await createWalkInRequest(target, payload);
     const normalized = toWalkIn(ticket);
-    set((state) => ({ walkIns: [...state.walkIns, normalized] }));
+
+    set((state) => ({
+      walkIns: [...state.walkIns, normalized],
+    }));
+
+    get().rebuildUnifiedQueue();
     return normalized;
   },
+
+  // ------------------------
   updateWalkInStatus: async (id, updates) => {
-    const ticket = await updateWalkInRequest(id, updates);
-    const normalized = toWalkIn(ticket);
+    const updated = await updateWalkInRequest(id, updates);
+    const normalized = toWalkIn(updated);
+
     set((state) => ({
-      walkIns: state.walkIns.map((existing) => (existing.id === id ? normalized : existing)),
+      walkIns: state.walkIns.map((w) =>
+        w.id === id ? normalized : w
+      ),
     }));
+
+    get().rebuildUnifiedQueue();
   },
+
+  // ------------------------
   removeWalkIn: async (id) => {
     await deleteWalkIn(id);
+
     set((state) => ({
-      walkIns: state.walkIns.filter((ticket) => ticket.id !== id),
+      walkIns: state.walkIns.filter((w) => w.id !== id),
     }));
+
+    get().rebuildUnifiedQueue();
   },
+
+  // ------------------------
   callNextWalkIn: async (clinicId) => {
-    const targetClinic = clinicId ?? get().clinicId;
-    const ticket = await callNextWalkIn(targetClinic);
-    if (!ticket) {
-      return null;
-    }
-    const normalized = toWalkIn(ticket);
+    const target = clinicId ?? get().clinicId;
+    const next = await callNextWalkIn(target);
+
+    if (!next) return null;
+
+    const normalized = toWalkIn(next);
+
     set((state) => ({
-      walkIns: state.walkIns.map((existing) => (existing.id === normalized.id ? normalized : existing)),
+      walkIns: state.walkIns.map((w) =>
+        w.id === normalized.id ? normalized : w
+      ),
     }));
+
+    get().rebuildUnifiedQueue();
     return normalized;
   },
-}));
 
-export const selectAppointments = (state: OperationsState) => state.appointments;
-export const selectWalkIns = (state: OperationsState) => state.walkIns;
-export const selectWaitTime = (state: OperationsState) => state.waitTime;
-export const selectLoading = (state: OperationsState) => state.loading;
-export const selectError = (state: OperationsState) => state.error;
-export const selectClinics = (state: OperationsState) => state.clinics;
-export const selectClinicId = (state: OperationsState) => state.clinicId;
-export const selectClinicsLoaded = (state: OperationsState) => state.clinicsLoaded;
+  // ----------------------------------------------------
+  // REALTIME WEB SOCKET HANDLER
+  // ----------------------------------------------------
+  handleRealtime: (msg) => {
+    const { type, data } = msg;
+
+    switch (type) {
+      case "WALKIN_CREATED": {
+        const ticket = toWalkIn(data);
+        set((state) => ({
+          walkIns: [...state.walkIns, ticket],
+        }));
+        break;
+      }
+
+      case "WALKIN_UPDATED": {
+        const ticket = toWalkIn(data);
+        set((state) => ({
+          walkIns: state.walkIns.map((w) =>
+            w.id === ticket.id ? ticket : w
+          ),
+        }));
+        break;
+      }
+
+      case "WALKIN_DELETED": {
+        const { id } = data;
+        set((state) => ({
+          walkIns: state.walkIns.filter((w) => w.id !== id),
+        }));
+        break;
+      }
+
+      case "APPOINTMENT_CREATED": {
+        const appt = toAppointment(data);
+        set((state) => ({
+          appointments: sortAppointments([
+            ...state.appointments,
+            appt,
+          ]),
+        }));
+        break;
+      }
+
+      case "APPOINTMENT_UPDATED":
+      case "APPOINTMENT_STATUS_CHANGED": {
+        const appt = toAppointment(data);
+        set((state) => ({
+          appointments: sortAppointments(
+            state.appointments.map((a) =>
+              a.id === appt.id ? appt : a
+            )
+          ),
+        }));
+        break;
+      }
+
+      case "WAIT_TIME_UPDATED": {
+        const snapshot = data;
+        set({
+          waitTime: toWaitTime(snapshot),
+        });
+        break;
+      }
+
+      // -----------------------------------------------------
+          // REALTIME: CALL_NEXT
+          // -----------------------------------------------------
+          case "CALL_NEXT": {
+            const ticket = toWalkIn(data);
+
+            set((state) => ({
+              walkIns: state.walkIns.map((w) =>
+                w.id === ticket.id ? ticket : w
+              ),
+            }));
+
+            get().rebuildUnifiedQueue();
+            break;
+          }
+
+          // -----------------------------------------------------
+          // REALTIME: QUEUE_SNAPSHOT (full replace)
+          // -----------------------------------------------------
+          case "QUEUE_SNAPSHOT": {
+                const snapshot = data as SnapshotItem[];
+
+                const walkIns = snapshot
+                  .filter((i) => i.sourceType === "WALK_IN")
+                  .map((i) => toWalkIn(i as WalkInApiModel));
+
+                const appts = snapshot
+                  .filter((i) => i.sourceType === "APPOINTMENT")
+                  .map((i) => toAppointment(i as AppointmentApiModel));
+
+                set({
+                  walkIns,
+                  appointments: sortAppointments(appts),
+                });
+
+                get().rebuildUnifiedQueue();
+                break;
+              }
+          // -----------------------------------------------------
+          // REALTIME: PATIENT NEAR FRONT
+          // -----------------------------------------------------
+          case "PATIENT_NEAR_FRONT": {
+                window.dispatchEvent(
+                  new CustomEvent("patient-near-front", {
+                    detail: {
+                      ticketId: data.ticketId,
+                      position: data.position,
+                    },
+                  })
+                );
+                break;
+              }
+
+              case "PATIENT_READY": {
+                window.dispatchEvent(
+                  new CustomEvent("patient-ready", {
+                    detail: {
+                      ticketId: data.ticketId,
+                      position: data.position,
+                    },
+                  })
+                );
+                break;
+              }
+
+
+      default: {
+        if (import.meta.env.MODE !== "production") {
+          console.warn("[operationsStore] Unknown realtime message", msg);
+          
+        }
+      }
+      
+    }
+
+    if (
+      type === "WALKIN_CREATED" ||
+      type === "WALKIN_UPDATED" ||
+      type === "WALKIN_DELETED" ||
+      type === "APPOINTMENT_CREATED" ||
+      type === "APPOINTMENT_UPDATED" ||
+      type === "APPOINTMENT_STATUS_CHANGED"
+    ) {
+      get().rebuildUnifiedQueue();
+      
+    }
+  },
+}));
+// ---------------------------------------------------------
+// BACKGROUND ETA REFRESH ENGINE (Step 14)
+// ---------------------------------------------------------
+
+// ---------------------------------------------------------
+// SELECTORS
+// ---------------------------------------------------------
+export const selectAppointments = (s: OperationsState) => s.appointments;
+export const selectWalkIns = (s: OperationsState) => s.walkIns;
+export const selectUnifiedQueue = (s: OperationsState) => s.unifiedQueue;
+export const selectWaitTime = (s: OperationsState) => s.waitTime;
+export const selectClinics = (s: OperationsState) => s.clinics;
+export const selectClinicId = (s: OperationsState) => s.clinicId;
+export const selectClinicsLoaded = (s: OperationsState) => s.clinicsLoaded;
+export const selectLoading = (s: OperationsState) => s.loading;
+export const selectError = (s: OperationsState) => s.error;

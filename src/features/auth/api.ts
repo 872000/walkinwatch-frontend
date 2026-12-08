@@ -26,3 +26,8 @@ export const logout = () =>
   apiRequest<ApiSuccess<LogoutResponse>>(appConfig.apiBaseUrl, '/users/logout', {
     method: 'POST',
   }).then(() => undefined);
+
+export const refreshSession = () =>
+  apiRequest<ApiSuccess<AuthResponse>>(appConfig.apiBaseUrl, '/users/refresh', {
+    method: 'POST',
+  }).then((response) => response.data);

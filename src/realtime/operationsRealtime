@@ -1,0 +1,24 @@
+// src/realtime/operationsRealtime.ts
+import { useOperationsStore } from "../lib/operationsStore";
+import type { OperationsRealtimeMessage } from "../lib/operationsStore";
+
+
+// if you already have some socket abstraction, just pass it in here
+export function bindOperationsRealtime(
+  socket: { subscribe: (cb: (msg: unknown) => void) => void }
+) {
+  socket.subscribe((raw) => {
+    try {
+      // If your socket already gives you objects, skip JSON.parse
+      const msg =
+        typeof raw === "string"
+          ? (JSON.parse(raw) as OperationsRealtimeMessage)
+          : (raw as OperationsRealtimeMessage);
+
+      useOperationsStore.getState().handleRealtime(msg);
+    } catch (err) {
+      // Avoid breaking the socket if a single message is malformed
+      console.error("[operationsRealtime] Bad realtime message", err, raw);
+    }
+  });
+}

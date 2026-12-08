@@ -1,21 +1,23 @@
-import { useState } from 'react';
-import { format } from 'date-fns';
-import type { Appointment } from '../../../lib/operationsStore';
-import type { AppointmentStatus } from '../../operations/api';
+import { useState } from "react";
+import { safeFormatDateTime } from "../../../lib/safeTime";
+import type { Appointment } from "../../../lib/operationsStore";
+import type { AppointmentStatus } from "../../operations/api";
+
+import { useOperationsStore } from "@/lib/operationsStore";
 
 const statusOptions: { label: string; value: AppointmentStatus }[] = [
-  { label: 'Scheduled', value: 'SCHEDULED' },
-  { label: 'Checked-In', value: 'CHECKED_IN' },
-  { label: 'In Session', value: 'IN_SESSION' },
-  { label: 'Completed', value: 'COMPLETED' },
-  { label: 'Cancelled', value: 'CANCELLED' },
-  { label: 'No Show', value: 'NO_SHOW' },
+  { label: "Scheduled", value: "SCHEDULED" },
+  { label: "Checked-In", value: "CHECKED_IN" },
+  { label: "In Session", value: "IN_SESSION" },
+  { label: "Completed", value: "COMPLETED" },
+  { label: "Cancelled", value: "CANCELLED" },
+  { label: "No Show", value: "NO_SHOW" },
 ];
 
 const statusLabel = (status: AppointmentStatus) =>
   statusOptions.find((option) => option.value === status)?.label ?? status;
 
-type AnnouncementTone = 'info' | 'success' | 'error';
+type AnnouncementTone = "info" | "success" | "error";
 
 interface AnnouncementState {
   message: string;
@@ -27,33 +29,48 @@ interface AppointmentBoardProps {
   onStatusChange: (id: string, status: AppointmentStatus) => Promise<void>;
 }
 
-export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBoardProps) {
+export function AppointmentBoard({
+  appointments,
+}: AppointmentBoardProps) {
+  const operations = useOperationsStore(); // ✅ HOOK INSIDE COMPONENT
+
   const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [announcement, setAnnouncement] = useState<AnnouncementState | null>(null);
+  const [announcement, setAnnouncement] = useState<AnnouncementState | null>(
+    null
+  );
 
   const handleStatusChange = async (
     appointment: Appointment,
-    status: AppointmentStatus,
+    status: AppointmentStatus
   ): Promise<void> => {
     setPending((prev) => ({ ...prev, [appointment.id]: true }));
-      const displayName = appointment.patientName ?? appointment.patientId ?? appointment.createdBy;
-      setAnnouncement({
-        message: `Updating status for ${displayName}…`,
-        tone: 'info',
-      });
 
-      try {
-        await onStatusChange(appointment.id, status);
-        setAnnouncement({
+    const displayName =
+      appointment.patientName ??
+      appointment.patientId ??
+      appointment.createdBy;
+
+    setAnnouncement({
+      message: `Updating status for ${displayName}…`,
+      tone: "info",
+    });
+
+    try {
+      // ✅ IMPORTANT: Await real action
+      await operations.checkInAppointment(appointment.id);
+
+      setAnnouncement({
         message: `Status updated to ${statusLabel(status)} for ${displayName}.`,
-        tone: 'success',
+        tone: "success",
       });
     } catch (error) {
       setAnnouncement({
-        message: error instanceof Error ? error.message : 'Unable to update appointment status.',
-        tone: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to update appointment status.",
+        tone: "error",
       });
-      throw error;
     } finally {
       setPending((prev) => {
         const next = { ...prev };
@@ -64,7 +81,11 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
   };
 
   if (appointments.length === 0) {
-    return <p className="empty-state">No appointments scheduled yet. Add one to get started.</p>;
+    return (
+      <p className="empty-state">
+        No appointments scheduled yet. Add one to get started.
+      </p>
+    );
   }
 
   return (
@@ -72,11 +93,11 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
       {announcement && (
         <p
           className={
-            announcement.tone === 'error'
-              ? 'form-error'
-              : announcement.tone === 'success'
-                ? 'form-success'
-                : 'form-hint'
+            announcement.tone === "error"
+              ? "form-error"
+              : announcement.tone === "success"
+              ? "form-success"
+              : "form-hint"
           }
           role="status"
           aria-live="polite"
@@ -84,6 +105,7 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
           {announcement.message}
         </p>
       )}
+
       <table className="data-table">
         <thead>
           <tr>
@@ -95,29 +117,46 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
             <th scope="col">Contact</th>
           </tr>
         </thead>
+
         <tbody>
           {appointments.map((appointment) => {
             const statusClass = appointment.status.toLowerCase();
             const isPending = Boolean(pending[appointment.id]);
+
             return (
               <tr key={appointment.id}>
                 <td data-heading="Patient">
                   <div className="table-primary">
-                    {appointment.patientName ?? appointment.patientId ?? appointment.createdBy}
+                    {appointment.patientName ??
+                      appointment.patientId ??
+                      appointment.createdBy}
                   </div>
-                  {appointment.notes && <p className="table-secondary">{appointment.notes}</p>}
+                  {appointment.notes && (
+                    <p className="table-secondary">{appointment.notes}</p>
+                  )}
                 </td>
+
                 <td data-heading="Provider">
-                  {appointment.providerName ?? appointment.providerId ?? 'Unassigned'}
+                  {appointment.providerName ??
+                    appointment.providerId ??
+                    "Unassigned"}
                 </td>
-                <td data-heading="Reason">{appointment.reasonCode ?? '—'}</td>
-                <td data-heading="Start">
-                  {format(new Date(appointment.startTime), 'MMM d, h:mm a')}
+
+                <td data-heading="Reason">
+                  {appointment.reasonCode ?? "—"}
                 </td>
+
+                <td>{safeFormatDateTime(appointment.startTime)}</td>
+
                 <td data-heading="Status">
-                  <label className="sr-only" htmlFor={`status-${appointment.id}`}>
-                    Update status for {appointment.patientName ?? appointment.createdBy}
+                  <label
+                    className="sr-only"
+                    htmlFor={`status-${appointment.id}`}
+                  >
+                    Update status for{" "}
+                    {appointment.patientName ?? appointment.createdBy}
                   </label>
+
                   <select
                     id={`status-${appointment.id}`}
                     className="input-select"
@@ -125,11 +164,10 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
                     disabled={isPending}
                     aria-busy={isPending}
                     onChange={(event) =>
-                      handleStatusChange(appointment, event.target.value as AppointmentStatus).catch(
-                        () => {
-                          // feedback rendered via announcement state
-                        },
-                      )
+                      handleStatusChange(
+                        appointment,
+                        event.target.value as AppointmentStatus
+                      ).catch(() => {})
                     }
                   >
                     {statusOptions.map((option) => (
@@ -138,11 +176,15 @@ export function AppointmentBoard({ appointments, onStatusChange }: AppointmentBo
                       </option>
                     ))}
                   </select>
+
                   <span className={`status-pill status-pill--${statusClass}`}>
                     {statusLabel(appointment.status)}
                   </span>
                 </td>
-                <td data-heading="Contact">{appointment.contactInfo ?? '—'}</td>
+
+                <td data-heading="Contact">
+                  {appointment.contactInfo ?? "—"}
+                </td>
               </tr>
             );
           })}

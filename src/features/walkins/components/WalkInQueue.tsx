@@ -1,125 +1,208 @@
-import { formatDistanceToNow } from 'date-fns';
+import { useEffect, useRef, useState } from "react";
+import { formatDistanceToNow } from "date-fns";
+import type { WalkInTicket } from "../../../lib/operationsStore";
+import type { WalkInPriority } from "../../../features/operations/api";
 
-import type { WalkInTicket } from '../../../lib/operationsStore';
-import type { WalkInStatus } from '../../operations/api';
+// -------------------------
+// Color helpers for UI badges
+// -------------------------
+function getEtaColor(eta: number) {
+  if (eta <= 10) return "eta-green";
+  if (eta <= 30) return "eta-yellow";
+  return "eta-red";
+}
 
-const statusLabels: Record<WalkInStatus, string> = {
-  WAITING: 'Waiting',
-  CALLED: 'Called',
-  COMPLETED: 'Completed',
-  NO_SHOW: 'No show',
-};
+function getWaitingColor(mins: number) {
+  if (mins <= 20) return "wait-green";
+  if (mins <= 40) return "wait-yellow";
+  return "wait-red";
+}
 
 interface WalkInQueueProps {
   tickets: WalkInTicket[];
-  onUpdateStatus: (id: string, status: WalkInStatus) => Promise<void>;
+  onUpdateStatus: (
+    id: string,
+    updates: string | { status?: string; priority?: WalkInPriority }
+  ) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
 }
 
-const sortTickets = (tickets: WalkInTicket[]) =>
-  [...tickets].sort((a, b) => {
-    const priorityRank = (ticket: WalkInTicket) => {
-      if (ticket.status === 'WAITING') {
-        return ticket.priority === 'URGENT' ? 0 : 1;
-      }
-      if (ticket.status === 'CALLED') {
-        return 2;
-      }
-      if (ticket.status === 'COMPLETED') {
-        return 3;
-      }
-      return 4;
-    };
+export function WalkInQueue({
+  tickets,
+  onUpdateStatus,
+  onRemove,
+}: WalkInQueueProps) {
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
-    const rankDelta = priorityRank(a) - priorityRank(b);
-    if (rankDelta !== 0) {
-      return rankDelta;
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
     }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
-    return new Date(a.issuedAt).getTime() - new Date(b.issuedAt).getTime();
+  const sorted = [...tickets].sort((a, b) => {
+    // Urgent first
+    if (a.priority === "URGENT" && b.priority !== "URGENT") return -1;
+    if (b.priority === "URGENT" && a.priority !== "URGENT") return 1;
+
+    // Status order
+    const statusOrder: Record<string, number> = {
+        CALLED: -1,   // 🚀 Move called to the top
+        WAITING: 0,
+        IN_ROOM: 1,
+        COMPLETED: 2,
+        NO_SHOW: 3,
+        CANCELLED: 4,
+      };
+
+
+    const diff = statusOrder[a.status] - statusOrder[b.status];
+    if (diff !== 0) return diff;
+
+    // Then by token number
+    const numA = Number(a.tokenNumber ?? 9999);
+    const numB = Number(b.tokenNumber ?? 9999);
+    return numA - numB;
   });
 
-export function WalkInQueue({ tickets, onUpdateStatus, onRemove }: WalkInQueueProps) {
-  if (tickets.length === 0) {
+  if (!sorted.length) {
     return <p className="empty-state">No walk-ins in the queue right now.</p>;
   }
 
   return (
-    <div className="table-wrapper" role="region" aria-live="polite">
-      <table className="data-table">
+    <div style={{ overflowX: "auto" }}>
+      <table className="apple-table">
         <thead>
           <tr>
-            <th scope="col">Token</th>
-            <th scope="col">Patient</th>
-            <th scope="col">Priority</th>
-            <th scope="col">Waiting</th>
-            <th scope="col">Status</th>
-            <th scope="col">Actions</th>
+            <th>Token</th>
+            <th>Patient</th>
+            <th>Priority</th>
+            <th>ETA</th>
+            <th>Waiting</th>
+            <th>Status</th>
+            <th style={{ textAlign: "right" }}>Actions</th>
           </tr>
         </thead>
+
         <tbody>
-          {sortTickets(tickets).map((ticket) => {
-            const waitingFor = formatDistanceToNow(new Date(ticket.issuedAt), { addSuffix: true });
-            const priorityClass = ticket.priority.toLowerCase();
-            const statusClass = ticket.status.toLowerCase();
+          {sorted.map((t) => {
+            const waitingMins = t.waitMinutes ?? 0;
+            const waitingColor = getWaitingColor(waitingMins);
+
+            const index = sorted.findIndex((x) => x.id === t.id);
+            const eta = (index + 1) * 5;
+            const etaColor = getEtaColor(eta);
+
+            const displayToken =
+              t.token ?? `WW-${String(t.tokenNumber ?? 0).padStart(3, "0")}`;
+
             return (
-              <tr key={ticket.id}>
+              <tr key={t.id} className="apple-row">
+                {/* TOKEN */}
                 <td data-heading="Token" className="table-primary">
-                  <strong>{ticket.token}</strong>
-                  <p className="table-secondary">Issued {waitingFor}</p>
+                  <strong>{displayToken}</strong>
+                  <p
+                    className="table-secondary"
+                    style={{ margin: 0, fontSize: "0.8rem", opacity: 0.7 }}
+                  >
+                    Issued {formatDistanceToNow(new Date(t.createdAt))} ago
+                  </p>
                 </td>
-                <td data-heading="Patient">
-                  <div>{ticket.patientName}</div>
-                  {ticket.reason && <p className="table-secondary">{ticket.reason}</p>}
-                </td>
-                <td data-heading="Priority">
-                  <span className={`status-pill status-pill--${priorityClass}`}>
-                    {ticket.priority === 'URGENT' ? 'Urgent' : 'Standard'}
+
+                {/* PATIENT */}
+                <td>{t.patientName || "Anonymous"}</td>
+
+                {/* PRIORITY */}
+                <td>
+                  <span
+                    className={
+                      t.priority === "URGENT"
+                        ? "apple-badge apple-badge--urgent"
+                        : "apple-badge apple-badge--standard"
+                    }
+                  >
+                    {t.priority === "URGENT" ? "Urgent" : "Standard"}
                   </span>
                 </td>
-                <td data-heading="Waiting">{waitingFor}</td>
-                <td data-heading="Status">
-                  <span className={`status-pill status-pill--${statusClass}`}>
-                    {statusLabels[ticket.status]}
+
+                {/* ETA */}
+                <td>
+                  <span className={`time-badge ${etaColor}`}>{eta} mins</span>
+                </td>
+
+                {/* WAITING */}
+                <td>
+                  <span className={`time-badge ${waitingColor}`}>
+                    {waitingMins} mins
                   </span>
                 </td>
-                <td data-heading="Actions">
-                  <div className="action-stack">
-                    {ticket.status === 'WAITING' && (
-                      <button
-                        type="button"
-                        className="button button--ghost"
-                        onClick={() => onUpdateStatus(ticket.id, 'CALLED').catch(() => {})}
-                      >
-                        Call patient
+
+                {/* STATUS */}
+                <td>
+                  <span
+                    className={`apple-badge apple-badge--${t.status.toLowerCase()}`}
+                  >
+                    {t.status.replace("_", " ")}
+                  </span>
+                </td>
+
+                {/* ACTIONS */}
+                <td style={{ textAlign: "right", position: "relative" }}>
+                  <button
+                    className="three-dots-premium"
+                    onClick={() => setOpenMenu(openMenu === t.id ? null : t.id)}
+                  >
+                    •••
+                  </button>
+
+                  {openMenu === t.id && (
+                    <div className="actions-premium-menu" ref={menuRef}>
+                      <button onClick={() => onUpdateStatus(t.id, "CALLED")}>
+                        📣 Call next
                       </button>
-                    )}
-                    {ticket.status === 'CALLED' && (
-                      <button
-                        type="button"
-                        className="button button--ghost"
-                        onClick={() => onUpdateStatus(ticket.id, 'COMPLETED').catch(() => {})}
-                      >
-                        Mark completed
+                      <button onClick={() => onUpdateStatus(t.id, "COMPLETED")}>
+                        ✅ Completed
                       </button>
-                    )}
-                    {ticket.status !== 'COMPLETED' && ticket.status !== 'NO_SHOW' && (
-                      <button
-                        type="button"
-                        className="button button--ghost"
-                        onClick={() => onUpdateStatus(ticket.id, 'NO_SHOW').catch(() => {})}
-                      >
-                        Mark no-show
+
+                      <div className="menu-separator" />
+
+                      <button onClick={() => onUpdateStatus(t.id, "WAITING")}>
+                        ⏳ Waiting
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="button button--link"
-                      onClick={() => onRemove(ticket.id).catch(() => {})}
-                    >
-                      Remove
-                    </button>
-                  </div>
+                      <button onClick={() => onUpdateStatus(t.id, "NO_SHOW")}>
+                        🚫 No-Show
+                      </button>
+
+                      <div className="menu-separator" />
+
+                      <button
+                        onClick={() =>
+                          onUpdateStatus(t.id, { priority: "URGENT" })
+                        }
+                      >
+                        🔥 Mark Urgent
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          onUpdateStatus(t.id, { priority: "STANDARD" })
+                        }
+                      >
+                        🔄 Standard
+                      </button>
+
+                      <div className="menu-separator" />
+
+                      <button className="danger" onClick={() => onRemove(t.id)}>
+                        🗑 Remove
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             );
@@ -129,3 +212,5 @@ export function WalkInQueue({ tickets, onUpdateStatus, onRemove }: WalkInQueuePr
     </div>
   );
 }
+
+export default WalkInQueue;
